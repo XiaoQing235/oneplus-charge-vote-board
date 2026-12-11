@@ -180,7 +180,7 @@ func activate(test bool) error {
 	}
 	if custom {
 		b, e := os.ReadFile(file)
-		if e != nil || len(b) < 64 || string(b[:4]) != "\x7fELF" || b[4] != 2 || b[5] != 1 || b[16] != 1 || b[18] != 183 {
+		if e != nil || len(b) < 64 || string(b[:4]) != "\x7fELF" || b[4] != 2 || b[5] != 1 || b[16] != 1 || b[17] != 0 || b[18] != 183 || b[19] != 0 {
 			return errors.New("expected AArch64 kernel module")
 		}
 		orig, e := os.ReadFile(driver)
@@ -214,7 +214,9 @@ func main() {
 		os.Exit(2)
 	}
 	if err := activate(test); err != nil {
-		println("PLR110 LED preparation failed:", err.Error())
-		os.Exit(1)
+		println("PLR110 driver overlay skipped:", err.Error())
+		if test {
+			os.Exit(1)
+		}
 	}
 }

@@ -151,7 +151,7 @@ func (d device) slotStatus() object {
 		_, e := os.Stat(d.path(stateDir + "/boot/" + p))
 		return !errors.Is(e, os.ErrNotExist) && e == nil
 	}
-	return object{"thermalStaged": staged("thermal.xml"), "cfgStaged": staged("charge.cfg"), "cfgConsumerVerified": false, "cfgMounted": d.cfgMounted(), "driverRequested": d.read(stateDir + "/boot/driver_mode")}
+	return object{"thermalStaged": staged("thermal.xml"), "cfgStaged": staged("charge.cfg"), "cfgConsumerVerified": false, "cfgMounted": d.cfgMounted(), "driverRequested": d.read(stateDir + "/boot/driver_mode"), "customPending": d.read("/metadata/plr_charge.custom.pending"), "customQuarantined": d.read("/metadata/plr_charge.custom.quarantine"), "thermalQuarantined": d.read(stateDir + "/boot/thermal.quarantine"), "cfgQuarantined": d.read(stateDir + "/boot/cfg.quarantine")}
 }
 func (d device) cfgMounted() bool {
 	m := d.read("/proc/self/mountinfo")
