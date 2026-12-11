@@ -277,8 +277,12 @@ func (d device) mutate(k, want string) (any, error) {
 	} else {
 		j.Order = append(j.Order, k)
 	}
-	// A disabled pristine slow-charge node can report 0,0,0, which its store rejects.
-	if k == class+"battery/slow_chg_en" && !valid(nodes[k], before) {
+	// An observed value must be expressible through the same store on rollback.
+	r, node := nodes[k]
+	if key, setting := strings.CutPrefix(k, "setting:"); setting {
+		r, node = settingRule(key), true
+	}
+	if node && !valid(r, before) {
 		return nil, fault("unsupported", "原值不能写回；拒绝开启不可精确恢复的事务")
 	}
 	j.Entries[k] = en

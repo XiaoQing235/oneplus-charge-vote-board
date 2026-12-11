@@ -23,6 +23,7 @@ if [ "${digest%% *}" = "$stock" ]; then
 fi
 shash=$(sha256sum "$MODPATH/stock.xml")
 [ "${shash%% *}" = 378bdb3aedd39817c0ae1c91880073eb3d137c95919593621eb41af84e25ffdc ] || abort '包内热控基线摘要不符'
+/data/adb/ksu/bin/busybox unshare -m --propagation private /system/bin/sh "$MODPATH/policy-mount.sh" test-stock || abort '隔离视图中的原厂热控摘要不符'
 base=/data/adb/plr_charge/boot
 old=/data/adb/modules/plr_screen_charge
 if [ ! -f "$base/thermal.xml" ] && [ -f "$old/module.prop" ] && grep -qx 'version=0.6.0' "$old/module.prop"; then

@@ -166,20 +166,32 @@ func (d device) value(k string) (string, error) {
 }
 func (d device) capabilities() object {
 	names, _ := d.groups()
+	resources := d.catalog()
 	gs := map[string]object{}
 	for _, g := range knownGroups {
 		gs[g] = object{"present": false, "force": false, "release": false, "vote": false, "reason": "本次未枚举到该组"}
 	}
 	for _, g := range names {
 		o := object{"present": true, "vote": false, "force": false, "release": false}
-		if g == "PLC_FORCE_BUCK" {
-			o["vote"] = true
+		if g == "PLC_FORCE_BUCK" && resources[class+"common/plc"].Mode != "" {
+			mode, _ := strconv.ParseUint(resources[class+"common/plc"].Mode, 8, 32)
+			_, e := d.current(plcVote)
+			o["vote"] = mode&0222 != 0 && e == nil
 			o["voteClient"] = "USER_VOTER"
 			o["voteBounds"] = rule{"int", 0, 1, "0 撤销，1 提交"}
 		}
 		if r, ok := forceRules[g]; ok {
-			o["force"] = true
-			o["release"] = true
+			available := true
+			for _, name := range []string{"force_val", "force_active"} {
+				leaf := resources[votesDir+"/"+g+"/"+name]
+				mode, _ := strconv.ParseUint(leaf.Mode, 8, 32)
+				available = available && leaf.Read && mode&0222 != 0
+			}
+			o["force"] = available
+			o["release"] = available
+			if !available {
+				o["reason"] = "强制接口缺失或权限不足"
+			}
 			o["bounds"] = r
 		} else {
 			o["reason"] = "无已验证安全写范围或状态语义"
@@ -188,5 +200,5 @@ func (d device) capabilities() object {
 	}
 	model, _ := d.run("getprop", "ro.product.model")
 	build, _ := d.run("getprop", "ro.build.display.id")
-	return object{"protocolVersion": 1, "gatewayVersion": "0.7.0", "model": model, "firmware": build, "matched": model == "PLR110" && build == fw, "resources": d.catalog(), "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "unsupported"}}
+	return object{"protocolVersion": 1, "gatewayVersion": "0.7.0", "model": model, "firmware": build, "matched": model == "PLR110" && build == fw, "resources": resources, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "unsupported"}}
 }
