@@ -1,48 +1,39 @@
 # OnePlus Charge Vote Board
 
-面向一加 Ace 6T（PLR110），固件 PLR110_16.0.5.705(CN01)。KernelSU 底座提供按需调用的 root 命令。独立控制台保存预设、读取诊断并组合原语。关闭面板即停止采样。手机上没有常驻守护进程。
+一加 Ace 6T（PLR110）ColorOS 16.0.5.705(CN01) 的充电网关和独立 Android App。底座提供按需调用的协议 v2，Kotlin / Material 3 客户端负责诊断、策略、预设与面板。无后台采样服务。
 
-## 安装与热更新
+## 安装与验收
 
-1. 使用支持 preinit 的 KernelSU 安装构建产物 `dist/charge-vote-board-gateway-0.7.0.zip`，重启一次。模块沿用 0.6.0 的 ID。首次安装初始化去亮屏票模式。已有外置驱动选择优先。来自 0.6.0 的已知热控预设按旧摘要迁移，启动时再次检查 XML。新安装默认使用原厂热控 XML。
-2. 解压 `dist/charge-vote-board-client-0.7.0.zip`，在电脑通过 USB ADB 连接已授权 root 的目标手机，运行 `python deploy_client.py`。在源码目录也可直接运行 `python tools/deploy_client.py dist/client.html`。脚本在设备上核对 SHA-256 后原子替换单个 HTML。
-3. 从 KernelSU 模块条目打开 WebUI。电脑直接打开 `dist/client.html` 可离线预览模拟设备。更新控制台时重复第 2 步并重新打开面板即可。
-4. 在“网关能力”读取本机资源和每组边界。可先读取一项、将改动加入预设、保存、载入并按顺序执行。事务记录显示初始值和上一次请求。恢复遇到外部改写时逐项提示冲突。客户端和网关分别构建，客户端命令需兼容协议版本 1。
-
-外置目录位于 `/data/adb/plr_charge/`。其中 `ui/client.html` 是可调用 root 接口的受信任控制台，仅部署自己审阅过的包。`profiles/` 保存动作组合，`boot/` 保存热控 XML 和驱动选择。卸载模块会移除早期驱动标记，保留用户的外置文件。对持久化 Settings 的改动应在卸载前用“恢复网关修改”还原。
-
-## 何时生效
-
-| 操作 | 生效时机 | 验收依据 |
-|---|---|---|
-| 面板更新、预设增删改 | 更新后重新打开或载入 | 能力版本和预设列表 |
-| 节点、Settings、可写组的 force/release、PLC 用户票 | 当前启动立即请求 | 请求回读、投票 effective 与外部强制字段 |
-| 暂存 XML 后请求当前档 | 查询普通应用场景和当前热等级，有显式 charge 字段时提交一次 cool_down | 事务结果与之后的有效票。场景变化后系统可重新决策 |
-| 替换开机 XML | 下次开机、电池服务启动之前 | 挂载摘要、只读标记和服务报告的实际档位 |
-| 切换去亮屏票驱动 | 下次 KernelSU preinit | 已加载模块的 build-id |
-| 查看 UFCS 曲线 | 打开控制台即用 | 两个分支共 84 格。高亮由当前 SOC 和温度估算 |
-
-接口、实际权限证据、错误处理、外部强制和恢复的区别见 [协议文档](docs/protocol.md)。
-
-## 源码和构建
-
-| 路径 | 内容 |
-|---|---|
-| `native/ctl/` | 自描述接口、路径和参数校验、事务、热控槽位 |
-| `native/main.go`、`gateway/preinit/` | 驱动镜像预检和早期只读挂载 |
-| `gateway/` | 安装、开机与卸载脚本及 WebUI 加载入口 |
-| `client/` | 网关客户端、诊断、投票、UFCS 数据、预设编辑与离线模拟 |
-| `reference/` | .705 热控基线，以 LF 存储。构建时恢复 OEM 换行并核对原厂摘要 |
-| `tools/prepare_driver.py` | 用自行提取的精确原厂 .ko 离线复现亮屏票改动，校验输入和输出摘要 |
-| `tools/` | 分包构建、工作树 BetterLeaks 扫描、控制台部署与浏览器验收 |
-
-构建需要 Python、Go、BetterLeaks 和 go.mod 指定的依赖。浏览器用例面向装有 Edge 与 Python websockets 的 Windows 开发机。单独构建时可将 all 替换为 client 或 gateway。
+1. 在支持 preinit 的 KernelSU 安装 dist/charge-vote-board-gateway-0.8.0.zip 并重启一次。旧模块 ID 沿用 plr_screen_charge。
+2. 安装 dist/charge-vote-board-0.8.0.apk，启动“充电投票板”，在 KernelSU 为 dev.chargeboard 授予 root。USB ADB 已授权时可在项目根运行下面两条命令。
+3. 诊断页检查固件、驱动 build-id、挂载摘要、壳温场景和实际票。控制页用当前可接受的上限做一次写入，在工坊查看驱动五字段和两个 regular_charge_protection 设置；执行恢复后再核对原值。
+4. 在工坊选一个设备实际导出的节点或投票组，添加到面板，调整并保存为宏。关闭 App 后重新打开验证控件与排序。在相同包名和签名下覆盖安装新 APK，模块与设备均无须重启。
+5. 对热控预设分别验收当前请求和开机基线。当前档请求观察 cool_down 和 effective。开机配置在下次正常重启后检查 XML 摘要和实际场景档。手机在高 SOC 时的净充入功率不能代表低 SOC 的峰值。
 
 ```powershell
-python tools/build.py all
-python tools/verify_client.py
+adb install -r dist/charge-vote-board-0.8.0.apk
+adb shell am start -n dev.chargeboard/.BoardActivity
 ```
 
-## 设备验收
+## 功能
 
-在真实设备上先比较 capabilities 的机型、固件、资源权限和组名，再读 snapshot 的 build-id、热控摘要及挂载状态。在当前协议下对一个原值可恢复的项目做一次写入、回读、恢复，保留操作前后的 journal 与 status。测试热控时需要对齐同一次充电中的 SOC、温度、充电协议与场景。电池净充入功率与充电头输入功率分别记录。
+| 页 | 可用操作 |
+|---|---|
+| 诊断 | 净功率、趋势、母线读数、场景与热档、有效票、强制告警、限时采样与文件导出 |
+| 控制 | 上限驱动与 Settings 联动、回充、慢充、协议和充电泵禁用、旁路 PLC 用户票、MMI、OTG、浮充电压和电流 |
+| 热控 | 从原厂或当前文件创建预设，复制、删除、编辑场景和温区，暂存开机配置、立即请求当前档，管理独立配置槽 |
+| 工坊 | 按实际目录浏览 sysfs/proc/Settings 和全部投票组，读写测试，自建开关、滑块、宏，排序及删除 |
+| 档案 | 电量计健康记录、容量、双电芯、接口遥测、故障位翻译、原厂和第三方各 42 条 UFCS 曲线 |
+
+## 源码与构建
+
+android-app/ 是独立应用，native/ctl/ 实现协议和事务，native/main.go 与 gateway/preinit/ 管理驱动，gateway/ 提供安装与挂载。reference/ 保存 .705 热控基线。client/ 保留历史 WebUI 源码和复用的曲线数据。KernelSU 的内嵌页只显示健康状态。
+
+使用 Python、Go 和 BetterLeaks 构建底座。App 使用 JDK 21、Gradle 8.9、Android SDK 34 和 build-tools 34.0.0。向脚本传入本机目录，无需提交 local.properties。可选环境变量 BOARD_MAVEN_CACHE 指向本机 Maven 布局的依赖镜像。Android 构建生成可安装的开发签名 APK，后续覆盖安装需沿用同一签名。构建脚本执行 BetterLeaks 工作树脱敏扫描。
+
+```powershell
+python tools/build.py gateway
+./tools/build-android.ps1 -Jdk $env:JAVA_HOME -Gradle $env:GRADLE_HOME -Sdk $env:ANDROID_HOME
+```
+
+参数、写入回执、权限边界和开机恢复详见 [网关协议](docs/protocol.md)。
