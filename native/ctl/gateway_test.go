@@ -185,7 +185,7 @@ func TestInterruptedForceAndReboot(t *testing.T) {
 	if e = d.save(j); e != nil {
 		t.Fatal(e)
 	}
-	if e = os.WriteFile(d.path("/proc/sys/kernel/random/boot_id"), []byte("new-boot"),0600); e != nil {
+	if e = os.WriteFile(d.path("/proc/sys/kernel/random/boot_id"), []byte("new-boot"), 0600); e != nil {
 		t.Fatal(e)
 	}
 	j, e = d.book()

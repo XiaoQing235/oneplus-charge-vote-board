@@ -29,7 +29,7 @@ const packagedXML = "378bdb3aedd39817c0ae1c91880073eb3d137c95919593621eb41af84e2
 var watched = []string{"UFCS_CURR", "VOOC_CURR", "PPS_CURR", "WIRED_FCC", "WIRED_ICL", "COOL_DOWN"}
 var knownGroups = strings.Fields("CHG_DISABLE CHG_SUSPEND COOL_DOWN CPA_REQ_LOCK FLASH_MODE FV_MAX FV_MIN GAUGE_SHUTDOWN_VOLTAGE GAUGE_TERM_VOLTAGE GAUGE_UPDATE OTG_DISABLE PD_BOOST_DISABLE PD_SVOOC PLC_FORCE_BUCK PPS_BOOT PPS_CURR PPS_DISABLE PPS_NOT_ALLOW SC8547D_DISABLE:0 SC8547D_DISABLE:1 TARGET_SHUTDOWN_VOLTAGE TARGET_TERM_VOLTAGE UFCS_BOOT UFCS_CURR UFCS_DISABLE UFCS_NOT_ALLOW VOOC_BOOT VOOC_CHG_AUTO_MODE VOOC_CURR VOOC_DISABLE VOOC_NOT_ALLOW VOOC_VAC2V2X_UVP WIRED_CHARGE_SUSPEND WIRED_CHARGING_DISABLE WIRED_FCC WIRED_ICL")
 var settingsKeys = []string{"regular_charge_protection_switch_state", "regular_charge_protection_open_power_level", "smart_charge_protection_switch_state", "bypass_charge_state"}
-var groupName = regexp.MustCompile("^[A-Z][A-Z0-9_]*(:[0-9]+)?$")
+var groupName = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.:+-]*$")
 var effectiveRE = regexp.MustCompile("(?m)^\\S+: effective=(\\S+) type=(\\S+) v=(-?[0-9]+)")
 var categoryRE = regexp.MustCompile("categoryName:\\s*([^\\s,]+)")
 var gearRE = regexp.MustCompile("gearVal:\\s*(-?[0-9]+)")

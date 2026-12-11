@@ -12,3 +12,8 @@ for slot in thermal cfg; do
   log -t ChargeBoard "slot $slot failed; inspect stock mount"
  fi
 done
+for record in "$base"/boot/resources/*.json; do
+ [ -f "$record" ] || continue
+ id=${record##*/}; id=${id%.json}
+ /system/bin/sh "$dir/apply-slot.sh" "res-$id" || log -t ChargeBoard "resource $id skipped"
+done

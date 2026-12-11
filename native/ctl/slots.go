@@ -29,6 +29,13 @@ func (d device) validateXML(input []byte) error {
 		}
 		switch v := t.(type) {
 		case xml.StartElement:
+			seen := map[xml.Name]bool{}
+			for _, attr := range v.Attr {
+				if seen[attr.Name] {
+					return fault("invalid", "重复属性")
+				}
+				seen[attr.Name] = true
+			}
 			if depth == 0 {
 				roots++
 			}

@@ -35,8 +35,8 @@ func readBytes(p string, limit int64) (string, error) {
 	return string(b), nil
 }
 
-var commands = strings.Fields("capabilities snapshot list_dir read_thermal read_batch inspect votable_detail journal force release release_all restore_all write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
-var writes = strings.Fields("stage_cfg clear_cfg write_raw batch write vote force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
+var commands = strings.Fields("resources stage_resource clear_resource capabilities snapshot list_dir read_thermal read_batch inspect votable_detail journal force release release_all restore_all write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
+var writes = strings.Fields("stage_resource clear_resource stage_cfg clear_cfg write_raw batch write vote force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
 
 type request struct {
 	Opaque bool      `json:"opaque"`
@@ -64,6 +64,10 @@ func (d device) api(cmd string, q request) (any, error) {
 		return d.capabilities(), nil
 	case "snapshot":
 		return d.snapshot(), nil
+	case "resources":
+		return d.resources()
+	case "stage_resource", "clear_resource":
+		return d.resource(cmd, q)
 	case "list_dir":
 		return d.listDir(q.Key)
 	case "inspect":
@@ -120,6 +124,23 @@ func (d device) api(cmd string, q request) (any, error) {
 		return d.cfg(cmd, q)
 	case "stage_thermal":
 		if e := d.validateXML([]byte(q.Value)); e != nil {
+			return nil, e
+		}
+		candidate, e := os.CreateTemp(d.module, ".test-thermal-")
+		if e != nil {
+			return nil, e
+		}
+		path := candidate.Name()
+		defer os.Remove(path)
+		_, e = candidate.WriteString(q.Value)
+		closeErr := candidate.Close()
+		if e != nil {
+			return nil, e
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+		if _, e = d.run("sh", filepath.Join(d.module, "test-thermal.sh"), path); e != nil {
 			return nil, e
 		}
 		return "next_boot", atomicFile(d.path(stateDir+"/boot/thermal.xml"), []byte(q.Value))
@@ -181,6 +202,16 @@ func execute() (any, error) {
 	}
 	d := device{"/", filepath.Dir(filepath.Dir(exe)), run}
 	cmd := os.Args[1]
+	if cmd == "boot_prepare" || cmd == "boot_sync_mode" || cmd == "boot_resource" {
+		m, _ := d.run("getprop", "ro.product.model")
+		f, _ := d.run("getprop", "ro.build.display.id")
+		if m != "PLR110" || f != fw {
+			return nil, fault("unavailable", "机型或固件不匹配")
+		}
+	}
+	if cmd == "boot_resource" {
+		return nil, d.prepareResource(os.Getenv("PLR_RESOURCE_ID"))
+	}
 	if cmd == "boot_prepare" {
 		raw, e := readBytes(d.path(stateDir+"/boot/thermal.xml"), 512*1024)
 		if e != nil {
@@ -194,12 +225,12 @@ func execute() (any, error) {
 	if cmd == "boot_sync_mode" {
 		return nil, d.syncMode()
 	}
-	b, e := io.ReadAll(io.LimitReader(os.Stdin, 524289))
+	b, e := io.ReadAll(io.LimitReader(os.Stdin, 2*1024*1024+1))
 	if e != nil {
 		return nil, e
 	}
-	if len(b) > 524288 {
-		return nil, fault("invalid", "输入超过 512 KiB")
+	if len(b) > 2*1024*1024 {
+		return nil, fault("invalid", "输入超过 2 MiB")
 	}
 	var q request
 	if len(strings.TrimSpace(string(b))) != 0 {

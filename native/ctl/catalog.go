@@ -86,5 +86,5 @@ func (d device) capabilities() object {
 	}
 	m, _ := d.run("getprop", "ro.product.model")
 	f, _ := d.run("getprop", "ro.build.display.id")
-	return object{"gatewayVersion": "0.8.0", "protocolVersion": 2, "matched": m == "PLR110" && f == fw, "model": m, "firmware": f, "domains": domains, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "experimental_mount_only"}}
+	return object{"gatewayVersion": "0.8.0", "protocolVersion": 2, "matched": m == "PLR110" && f == fw, "model": m, "firmware": f, "domains": domains, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "experimental_mount_only", "resources": "temperature_profile_xml_cfg"}}
 }

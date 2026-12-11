@@ -1,14 +1,15 @@
-"use strict";
-if (typeof ksu === "undefined") {
-  document.getElementById("info").textContent = "请从 KernelSU 打开，或打开独立客户端预览。";
-} else {
-  window.loadBoard = (code, output) => {
-    delete window.loadBoard;
+const info = document.querySelector("#info");
+function refresh() {
+  if (!window.ksu) { info.textContent = "请在 KernelSU 中查看底座状态。"; return; }
+  window.boardStatus = (code, out) => {
     try {
-      if (Number(code) !== 0 || !output.trim()) throw Error("客户端尚未部署。请用客户端包内的部署工具安装。");
-      const bytes = Uint8Array.from(atob(output.trim()), c => c.charCodeAt(0));
-      document.open(); document.write(new TextDecoder().decode(bytes)); document.close();
-    } catch (e) { document.getElementById("info").textContent = e.message; }
+      const envelope = JSON.parse(out);
+      if (Number(code) || !envelope.ok) throw Error(envelope.error);
+      const s = envelope.data;
+      info.textContent = "驱动   " + (s.driver_id || "未上报") + "\\nXML   " + (s.xml_hash || "未上报") + "\\n槽位   " + JSON.stringify(s.slots,null,2);
+    } catch (e) { info.textContent = e.message; }
   };
-  ksu.exec("base64 /data/adb/plr_charge/ui/client.html", "{}", "loadBoard");
+  window.ksu.exec("echo '{}' | /system/bin/sh /data/adb/modules/plr_screen_charge/bin/gateway.sh snapshot","{}","boardStatus");
 }
+document.querySelector("#refresh").onclick=refresh;
+refresh();
