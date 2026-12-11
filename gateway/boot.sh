@@ -14,4 +14,3 @@ chcon u:object_r:vendor_configs_file:s0 "$dir/.thermal.stage"
 chmod 0444 "$dir/.thermal.stage"
 /data/adb/ksu/bin/busybox unshare -m --propagation private /system/bin/sh "$dir/policy-mount.sh" test
 /system/bin/sh "$dir/policy-mount.sh"
-

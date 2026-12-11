@@ -12,4 +12,3 @@ if (typeof ksu === "undefined") {
   };
   ksu.exec("base64 /data/adb/plr_charge/ui/client.html", "{}", "loadBoard");
 }
-

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Ace 6T · 充电控制台</title><link rel="stylesheet" href="ui.css"></head>
+<body><header><div class="mast"><span class="mark" aria-hidden="true">ϟ</span><div><h1>充电控制台</h1><small>OnePlus Ace 6T · PLR110 · Gateway v1</small></div></div><span id="mode" class="chip">连接中</span></header>
+<nav aria-label="主导航"><button data-page="live" aria-current="page">实时诊断</button><button data-page="control">控制中心</button><button data-page="votes">投票器</button><button data-page="curve">UFCS 曲线</button><button data-page="lab">网关</button></nav>
+<main><aside id="warning" hidden><span id="warntext"></span><button id="releaseWarn">释放强制值</button></aside>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="live">
+<div class="hero"><div><span class="eyebrow">电池侧净充入功率</span><div class="watt"><strong id="power">—</strong><span>W</span></div><small id="electrical">读取电压与电流…</small></div><div class="plot"><canvas id="trend" aria-label="最近功率趋势"></canvas><small id="trendLabel">等待采样</small></div></div>
+<div id="metrics" class="metrics"></div>
+<article><h2>当前功率由什么决定</h2><p id="reason">正在读取有效票…</p><div id="activeVote" class="code"></div></article>
+<article><h2>限时记录</h2><div class="line"><label>时长 <select id="duration"><option value="30">30 秒</option><option value="60">60 秒</option><option value="120">120 秒</option></select></label><button id="record" class="primary">开始记录</button><button id="copy">复制报告</button></div><small id="recStatus">尚无记录</small><textarea id="exportText" hidden readonly aria-label="报告文本"></textarea></article>
+<article><h2>驱动与系统状态</h2><dl id="facts"></dl></article></section>
+<section id="control" hidden>
+<article><h2>开机热控预设</h2><p id="presetStatus">读取中…</p><div class="line"><label>预设 <select id="preset"><option value="stock">原厂热控</option><option value="balanced">均衡</option><option value="aggressive">性能 · 0.5.0 策略</option></select></label><button data-act="preset">保存预设</button></div><small id="presetHelp"></small></article>
+<article><h2>协议电流强制值</h2><p>强制值会覆盖所选整组的正常仲裁，持续到手动释放、外部改写或重启。</p><div class="line"><label>协议组 <select id="forceGroup"><option>UFCS_CURR</option><option>PPS_CURR</option><option>VOOC_CURR</option></select></label><label>目标 mA <input id="forceVal" type="number" min="1" inputmode="numeric" required></label></div><div class="line"><button data-act="force">写入强制值</button><button data-act="release">释放此组</button><button data-act="releaseAll">释放全部</button></div></article>
+<article><h2>慢充限制</h2><p id="slowStatus"></p><div class="line"><label>功率 W <input id="slowW" type="number" min="1" max="100" value="25"></label><label>曲线比例 % <input id="slowPct" type="number" min="1" max="100" value="100"></label></div><div class="line"><button data-act="slowOn">启用慢充</button><button data-act="slowOff">关闭慢充</button></div></article>
+<article><h2>充电上限</h2><p id="limitStatus"></p><div class="line"><label>电量 <select id="limit"><option>80</option><option>85</option><option>90</option><option>95</option><option value="off">关闭上限</option></select></label><button data-act="limit">应用上限</button></div></article>
+<article><h2>实验性控制</h2><p id="expStatus"></p><div class="line"><label>MMI 充电许可 <select id="mmi"><option value="1">允许</option><option value="0">暂停</option></select></label><button data-act="mmi">应用许可</button></div><div class="line"><label>系统旁路请求 <select id="bypass"><option value="0">关</option><option value="1">开</option></select></label><button data-act="bypass">应用旁路</button></div><div class="line"><label>降流档 0–27 <input id="cool" type="number" min="0" max="27" value="0"></label><button data-act="cool">写入档位</button></div><small>系统热控可再次下发档位。旁路实际状态见 PLC 回读。</small></article></section>
+<section id="votes" hidden><article><h2>内核投票器</h2><input id="search" type="search" placeholder="搜索组名，如 UFCS" aria-label="搜索投票组"><p id="voteCount"></p><div id="voteList"></div></article></section>
+<section id="curve" hidden><article><h2>UFCS 分段曲线</h2><div class="line"><label>查看分支 <select id="branch"><option value="oplus">原厂识别 · 42 条</option><option value="third">第三方识别 · 42 条</option></select></label></div><p id="curveState"></p><div class="scroll"><table id="matrix"></table></div><small>格内为首段母线目标 mA；列标题为壳温区间，右端不含。</small></article><article><h2 id="curveTitle">选择曲线</h2><div class="scroll"><table id="tuples"></table></div><small>标志字段的 bit 0 为退出标志，bit 1 为 CV。计时为 0 表示未设定计时换段。</small></article></section>
+<!--LAB-->
+</main><script src="curves.js"></script><!--STOCK-->
+<script src="bridge.js"></script><script src="gateway.js"></script><script src="ui.js"></script><script src="lab.js"></script></body></html>

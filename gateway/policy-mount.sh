@@ -17,4 +17,3 @@ src=$dir/.thermal.stage
 ls -Z "$src" | grep -q '^u:object_r:vendor_configs_file:s0 ' || exit 1
 "$bb" mount -i -t none -o bind "$src" "$p"
 if ! "$bb" mount -i -t none -o remount,bind,ro "$src" "$p" || [ "$(digest "$p")" != "$(digest "$src")" ]; then umount "$p"; exit 1; fi
-
