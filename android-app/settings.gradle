@@ -1,0 +1,3 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { if (System.getenv("BOARD_MAVEN_CACHE")) { maven { url = uri(System.getenv("BOARD_MAVEN_CACHE")); metadataSources { gradleMetadata(); mavenPom(); artifact() } } }; google(); mavenCentral() } }
+rootProject.name = 'ChargeBoard'

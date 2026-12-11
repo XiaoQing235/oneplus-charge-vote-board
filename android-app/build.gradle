@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application' version '8.6.1'
+    id 'org.jetbrains.kotlin.android' version '2.0.21'
+}
+android {
+    namespace 'dev.chargeboard'
+    compileSdk 34
+    defaultConfig { applicationId 'dev.chargeboard'; minSdk 28; targetSdk 34; versionCode 8; versionName '0.8.0' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+}
+dependencies { implementation 'com.google.android.material:material:1.12.0' }
+
+dependencies {
+    constraints {
+        implementation 'org.jetbrains:annotations:23.0.0'
+        implementation 'androidx.core:core:1.13.1'
+        implementation 'androidx.annotation:annotation-experimental:1.4.0'
+        implementation 'androidx.recyclerview:recyclerview:1.3.2'
+        implementation 'androidx.viewpager2:viewpager2:1.1.0'
+        implementation 'androidx.lifecycle:lifecycle-runtime:2.6.2'
+        implementation 'androidx.lifecycle:lifecycle-livedata:2.6.2'
+        implementation 'androidx.lifecycle:lifecycle-process:2.6.2'
+        implementation 'androidx.lifecycle:lifecycle-common:2.6.2'
+        implementation 'androidx.lifecycle:lifecycle-livedata-core:2.6.2'
+        implementation 'androidx.lifecycle:lifecycle-viewmodel:2.6.2'
+        implementation 'androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2'
+    }
+}
+
+def boardAssets = layout.buildDirectory.dir('generated/boardAssets')
+def prepareAssets = tasks.register('prepareBoardAssets') {
+    inputs.files('../reference/thermal-stock.xml', '../client/curves.js')
+    outputs.dir(boardAssets)
+    doLast {
+        def out = boardAssets.get().asFile
+        out.mkdirs()
+        new File(out, 'thermal-stock.xml').bytes = file('../reference/thermal-stock.xml').bytes
+        def data = file('../client/curves.js').getText('UTF-8').trim()
+        data = data.substring(data.indexOf('{'), data.lastIndexOf('}') + 1)
+        def parsed = new groovy.json.JsonSlurper().parseText(data)
+        assert parsed.size() == 2 && parsed.values().every { branch -> branch.rows.sum { it.size() } == 42 }
+        new File(out, 'curves.json').setText(data, 'UTF-8')
+    }
+}
+android.sourceSets.main.assets.srcDir(boardAssets)
+tasks.named('preBuild').configure { dependsOn prepareAssets }
