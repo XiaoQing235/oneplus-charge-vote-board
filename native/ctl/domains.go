@@ -10,7 +10,7 @@ import (
 )
 
 var domains = strings.Fields("/sys/class/oplus_chg /sys/class/power_supply /sys/class/oplus_mms /sys/class/typec /proc/oplus-votable /proc/charger /proc/shell-temp /sys/firmware/devicetree/base/soc /sys/module/oplus_chg_v2/parameters")
-var component = regexp.MustCompile("^[A-Za-z0-9_.:@+-]{1,160}$")
+var component = regexp.MustCompile("^[A-Za-z0-9_.,#:@+-]{1,160}$")
 var settingName = regexp.MustCompile("^[a-zA-Z0-9_.]{1,160}$")
 
 func chargeSetting(k string) bool {
