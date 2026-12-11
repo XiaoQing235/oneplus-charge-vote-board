@@ -252,12 +252,23 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         foreground = true
-        job({ Gateway.call("capabilities") as JSONObject }) {
-            cap = it
-            check(it.optInt("protocolVersion") in 2..3) { "需要协议 v2 或 v3 底座" }
-            msg(it.optString("firmware") + " · v" + it.optString("gatewayVersion"))
-            restorePins()
-            render()
+        io.execute {
+            val result = runCatching { Gateway.call("capabilities") as JSONObject }
+            runOnUiThread {
+                if (!foreground || isDestroyed) return@runOnUiThread
+                result
+                    .onFailure { msg(it.message ?: "底座不可用") }
+                    .onSuccess {
+                        cap = it
+                        if (it.optInt("protocolVersion") !in 2..3) {
+                            msg("需要协议 v2 或 v3 底座")
+                            return@onSuccess
+                        }
+                        msg(it.optString("firmware") + " · v" + it.optString("gatewayVersion"))
+                        restorePins()
+                        updates[page].toList().forEach { bind -> bind() }
+                    }
+            }
         }
         timer.post(tick)
     }

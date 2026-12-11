@@ -280,9 +280,24 @@ fun BoardActivity.matrix() {
         show()
     }
     body.addView(matrix)
+    fun axis(row: LinearLayout, text: String) {
+        row.addView(
+            label(text, 10).apply {
+                gravity = android.view.Gravity.CENTER
+                isSingleLine = true
+            },
+            LinearLayout.LayoutParams(0, -2, 1f),
+        )
+    }
+    val header = LinearLayout(this)
+    axis(header, "SOC")
+    val dt = curves.getJSONObject("oplus").getJSONArray("temp")
+    for (j in 0..6) axis(header, (dt.getDouble(j) / 10).toInt().toString() + "°+")
+    matrix.addView(header)
     for (i in 0..5) {
         val r = LinearLayout(this)
         matrix.addView(r)
+        axis(r, "≤" + curves.getJSONObject(branch).getJSONArray("soc").getInt(i + 1) + "%")
         for (j in 0..6) {
             val b =
                 Button(this).apply {

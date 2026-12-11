@@ -247,7 +247,7 @@ class RuleService : Service() {
                 val lit = getSystemService(PowerManager::class.java).isInteractive
                 val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
-                val edge = previousPlug != true && plugged
+                val edge = previousPlug == false && plugged
                 previousPlug = plugged
                 if (!plugged && started > 0) endTest("断开供电")
                 if (!running()) {
@@ -258,10 +258,12 @@ class RuleService : Service() {
                 worker.execute {
                     val result = runCatching {
                         val s =
-                            if (plugged || p.getString("leases", "{}") != "{}")
-                                Gateway.call("snapshot") as JSONObject
+                            if (plugged || p.getString("leases", "{}") != "{}") monitorFrame()
                             else JSONObject()
-                        if (p.getBoolean("automation", false)) rules(s, plugged, edge)
+                        if (
+                            p.getBoolean("automation", false) || p.getString("leases", "{}") != "{}"
+                        )
+                            rules(s, plugged, edge)
                         s
                     }
                     h.post {
@@ -272,7 +274,10 @@ class RuleService : Service() {
                             val power = if (plugged && s != null) watts(net(s)) else "未充电"
                             val status = result.exceptionOrNull()?.message ?: power
                             if (started > 0 && s != null) {
-                                if ((phase == 0 && lit) || (phase == 1 && !lit)) {
+                                if (
+                                    getSystemService(PowerManager::class.java).isInteractive ==
+                                        lit && ((phase == 0 && lit) || (phase == 1 && !lit))
+                                ) {
                                     if (phaseStart == 0L) phaseStart = now
                                     val w = net(s)
                                     val u = bus(s)
@@ -289,7 +294,12 @@ class RuleService : Service() {
                                                     s.child("control").opt("protocol_type"),
                                             )
                                         )
-                                    if (now - phaseStart >= 20000) {
+                                    if (
+                                        now - phaseStart >= 20000 &&
+                                            frames.objects().count {
+                                                it.optBoolean("lit") == lit
+                                            } >= 2
+                                    ) {
                                         phase++
                                         phaseStart = 0
                                         if (phase >= 2) endTest("对照完成")
@@ -456,7 +466,7 @@ class RuleService : Service() {
         p.edit().putBoolean("automation", false).apply()
         worker.execute {
             if (p.getString("leases", "{}") != "{}")
-                runCatching { rules(Gateway.call("snapshot") as JSONObject, false, false) }
+                runCatching { rules(monitorFrame(), false, false) }
                     .onFailure { p.edit().putString("rule_status", "恢复失败：" + it.message).apply() }
         }
         worker.shutdown()

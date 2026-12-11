@@ -153,6 +153,7 @@ fun BoardActivity.shellLayout() {
     root.addView(nav)
     setContentView(root)
     nav.selectedItemId = 100 + page
+    if (pages[page].childCount == 0) switchPage(page)
 }
 
 fun BoardActivity.switchPage(i: Int) {
