@@ -35,7 +35,7 @@ func readBytes(p string, limit int64) (string, error) {
 	return string(b), nil
 }
 
-var commands = strings.Fields("resources stage_resource clear_resource capabilities snapshot list_dir read_thermal read_batch inspect votable_detail journal force release release_all restore_all write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
+var commands = strings.Fields("read_dt getprop dmesg_charge resources stage_resource clear_resource capabilities snapshot list_dir read_thermal read_batch inspect votable_detail journal force release release_all restore_all write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
 var writes = strings.Fields("stage_resource clear_resource stage_cfg clear_cfg write_raw batch write vote force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
 
 type request struct {
@@ -52,6 +52,7 @@ type request struct {
 var profileName = regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
 
 func (d device) api(cmd string, q request) (any, error) {
+	q.Key = canonical(q.Key)
 	if member(writes, cmd) {
 		m, _ := d.run("getprop", "ro.product.model")
 		f, _ := d.run("getprop", "ro.build.display.id")
@@ -60,6 +61,8 @@ func (d device) api(cmd string, q request) (any, error) {
 		}
 	}
 	switch cmd {
+	case "getprop", "dmesg_charge", "read_dt":
+		return d.diagnostic(cmd, q)
 	case "capabilities":
 		return d.capabilities(), nil
 	case "snapshot":

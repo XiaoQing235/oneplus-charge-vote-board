@@ -8,11 +8,14 @@ case ${digest%% *} in
   *) abort '当前驱动与适配的固件不匹配' ;;
 esac
 ls -Z "$driver" | grep -q '^u:object_r:vendor_file:s0 ' || abort '当前驱动安全标签不匹配'
-image=$(sha256sum "$MODPATH/preinit/driver.erofs") || abort '读取驱动镜像失败'
+image=$(sha256sum "$MODPATH/driver.erofs") || abort '读取驱动镜像失败'
 [ "${image%% *}" = d21cad42325fe04699cf4140985e48f0675ca26bb77e96c2f37cef424c0f16fc ] || abort '驱动镜像校验失败'
+tmp=$(mktemp /metadata/.plr-led.XXXXXXXX) || abort 'metadata 不可写'
+if ! cat "$MODPATH/driver.erofs" > "$tmp" || ! chmod 0600 "$tmp" || ! mv -f "$tmp" /metadata/plr_charge.led.erofs; then rm -f "$tmp"; abort '镜像同步失败'; fi
 set_perm "$MODPATH/preinit/bin/plr705-led" 0 0 0755
 set_perm "$MODPATH/bin/gateway" 0 0 0755
 set_perm "$MODPATH/bin/gateway.sh" 0 0 0755
+for script in boot-completed.sh apply-slot.sh policy-mount.sh test-thermal.sh; do set_perm "$MODPATH/$script" 0 0 0755; done
 set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
 set_perm "$MODPATH/uninstall.sh" 0 0 0755
 umask 077

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -88,6 +89,13 @@ func mountImage(dir string, image *os.File) error {
 }
 
 func activate(test bool) error {
+	imgPath, imgHash, modHash := "/metadata/plr_charge.led.erofs", imageHash, patched
+	custom := false
+	if len(os.Args) == 5 && os.Args[1] == "--test-custom" {
+		imgPath, imgHash, modHash = os.Args[2], os.Args[3], os.Args[4]
+		custom = true
+	}
+
 	if test {
 		self, err := os.Readlink("/proc/self/ns/mnt")
 		if err != nil {
@@ -109,7 +117,28 @@ func activate(test bool) error {
 			return errors.New("KernelSU preinit required")
 		}
 		mode, err := os.ReadFile("/metadata/plr_charge.driver_mode")
-		if err != nil || string(mode) != "led\n" {
+		words := strings.Fields(string(mode))
+		if err == nil && len(words) == 3 && words[0] == "custom" {
+			for _, h := range words[1:] {
+				b, e := hex.DecodeString(h)
+				if e != nil || len(b) != 32 {
+					return nil
+				}
+			}
+			imgHash, modHash = words[1], words[2]
+			imgPath = "/metadata/plr_charge.custom.erofs." + imgHash
+			custom = true
+			pending := "/metadata/plr_charge.custom.pending"
+			quarantine := "/metadata/plr_charge.custom.quarantine"
+			if _, e := os.Stat(pending); e == nil {
+				if e = os.Rename(pending, quarantine); e != nil {
+					return e
+				}
+			}
+			if b, _ := os.ReadFile(quarantine); string(b) == imgHash {
+				return nil
+			}
+		} else if err != nil || string(mode) != "led\n" {
 			println("PLR110: stock driver selected")
 			return nil
 		}
@@ -120,10 +149,10 @@ func activate(test bool) error {
 	if err := verify(driver, original); err != nil {
 		return err
 	}
-	if err := verify("driver.erofs", imageHash); err != nil {
+	if err := verify(imgPath, imgHash); err != nil {
 		return err
 	}
-	image, err := os.Open("driver.erofs")
+	image, err := os.Open(imgPath)
 	if err != nil {
 		return err
 	}
@@ -143,8 +172,34 @@ func activate(test bool) error {
 	}
 	defer unix.Unmount(mnt, unix.MNT_DETACH)
 	file := mnt + "/oplus_chg_v2.ko"
-	if err := verify(file, patched); err != nil {
+	if st, e := os.Lstat(file); e != nil || !st.Mode().IsRegular() || st.Size() > 32<<20 {
+		return errors.New("invalid module file")
+	}
+	if err := verify(file, modHash); err != nil {
 		return err
+	}
+	if custom {
+		b, e := os.ReadFile(file)
+		if e != nil || len(b) < 64 || string(b[:4]) != "\x7fELF" || b[4] != 2 || b[5] != 1 || b[16] != 1 || b[18] != 183 {
+			return errors.New("expected AArch64 kernel module")
+		}
+		orig, e := os.ReadFile(driver)
+		if e != nil {
+			return e
+		}
+		start := bytes.Index(orig, []byte("vermagic="))
+		if start < 0 {
+			return errors.New("stock vermagic unavailable")
+		}
+		end := bytes.IndexByte(orig[start:], 0)
+		if end < 0 || !bytes.Contains(b, orig[start:start+end+1]) {
+			return errors.New("module vermagic mismatch")
+		}
+		if !test {
+			if e = os.WriteFile("/metadata/plr_charge.custom.pending", []byte(imgHash), 0600); e != nil {
+				return e
+			}
+		}
 	}
 	if err := unix.Mount(file, driver, "", unix.MS_BIND, ""); err != nil {
 		return os.NewSyscallError("bind charging driver", err)
@@ -154,7 +209,7 @@ func activate(test bool) error {
 }
 
 func main() {
-	test := len(os.Args) == 2 && os.Args[1] == "--test-private"
+	test := len(os.Args) == 5 && os.Args[1] == "--test-custom" || len(os.Args) == 2 && os.Args[1] == "--test-private"
 	if len(os.Args) > 1 && !test {
 		os.Exit(2)
 	}

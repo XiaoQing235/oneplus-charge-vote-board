@@ -67,7 +67,7 @@ func (d device) batch(ops []request) (any, error) {
 		return nil, e
 	}
 	for _, q := range ops {
-		k := q.Key
+		k := canonical(q.Key)
 		switch q.Op {
 		case "write_raw":
 		case "force", "release":
@@ -133,10 +133,11 @@ func (d device) cfg(cmd string, q request) (any, error) {
 	return object{"mode": "next_boot", "consumerVerified": false}, atomicFile(p, b)
 }
 func (d device) settingState(k string) (string, error) {
-	if !chargeSetting(k) {
+	ns, name, valid := settingParts(k)
+	if !valid {
 		return "", fault("invalid", "非充电配置")
 	}
-	v, e := d.run("settings", "--user", "0", "get", "system", k)
+	v, e := d.run("settings", "--user", "0", "get", ns, name)
 	if e != nil {
 		return "", e
 	}

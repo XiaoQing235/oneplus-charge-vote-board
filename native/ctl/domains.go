@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var domains = strings.Fields("/sys/class/oplus_chg /sys/class/power_supply /sys/class/oplus_mms /sys/class/typec /proc/oplus-votable /proc/charger /proc/shell-temp")
+var domains = strings.Fields("/sys/class/oplus_chg /sys/class/power_supply /sys/class/oplus_mms /sys/class/typec /proc/oplus-votable /proc/charger /proc/shell-temp /sys/firmware/devicetree/base/soc /sys/module/oplus_chg_v2/parameters")
 var component = regexp.MustCompile("^[A-Za-z0-9_.:@+-]{1,160}$")
 var settingName = regexp.MustCompile("^[a-zA-Z0-9_.]{1,160}$")
 
@@ -17,7 +17,7 @@ func chargeSetting(k string) bool {
 	if !settingName.MatchString(k) {
 		return false
 	}
-	for _, word := range []string{"charg", "batt", "thermal", "temperature", "cool_down", "endurance", "bypass", "ufcs", "vooc", "pps_"} {
+	for _, word := range []string{"power", "usb", "charg", "batt", "thermal", "temperature", "cool_down", "endurance", "bypass", "ufcs", "vooc", "pps_"} {
 		if strings.Contains(strings.ToLower(k), word) {
 			return true
 		}
@@ -76,7 +76,7 @@ func (d device) resolve(k string) (string, os.FileInfo, error) {
 	return "", nil, bad
 }
 func (d device) describe(k string) (object, error) {
-	if s, ok := strings.CutPrefix(k, "setting:"); ok && chargeSetting(s) {
+	if s, ok := strings.CutPrefix(k, "setting:"); ok && func() bool { _, _, valid := settingParts(s); return valid }() {
 		return object{"key": k, "read": true, "write": true, "directory": false}, nil
 	}
 	if _, ok := dumpArgs[k]; ok {
@@ -86,19 +86,25 @@ func (d device) describe(k string) (object, error) {
 	if e != nil {
 		return nil, e
 	}
-	return object{"key": k, "directory": st.IsDir(), "mode": fmt.Sprintf("%04o", st.Mode().Perm()), "read": st.Mode().Perm()&0444 != 0, "write": !st.IsDir() && st.Mode().Perm()&0222 != 0}, nil
+	return object{"key": k, "directory": st.IsDir(), "mode": fmt.Sprintf("%04o", st.Mode().Perm()), "read": st.Mode().Perm()&0444 != 0, "write": !strings.HasPrefix(k, dtRoot+"/") && !st.IsDir() && st.Mode().Perm()&0222 != 0}, nil
 }
 func (d device) listDir(k string) (any, error) {
 	out := []object{}
-	if k == "settings" {
-		s, e := d.run("settings", "--user", "0", "list", "system")
+	if k == "settings" || k == "settings:system" || k == "settings:global" || k == "settings:secure" {
+		ns := strings.TrimPrefix(k, "settings:")
+		prefix := "setting:" + ns + ":"
+		if k == "settings" {
+			ns = "system"
+			prefix = "setting:"
+		}
+		s, e := d.run("settings", "--user", "0", "list", ns)
 		if e != nil {
 			return nil, e
 		}
 		for _, l := range strings.Split(s, "\n") {
 			n, _, _ := strings.Cut(l, "=")
 			if chargeSetting(n) {
-				o, _ := d.describe("setting:" + n)
+				o, _ := d.describe(prefix + n)
 				out = append(out, o)
 			}
 		}

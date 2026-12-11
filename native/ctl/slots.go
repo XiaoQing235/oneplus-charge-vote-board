@@ -54,7 +54,12 @@ func (d device) validateXML(input []byte) error {
 	return nil
 }
 func (d device) driverMode(mode string) error {
-	if mode != "stock" && mode != "led" {
+	if mode == "custom" {
+		if e := d.stageCustom(); e != nil {
+			return e
+		}
+	}
+	if mode != "stock" && mode != "led" && mode != "custom" {
 		return fault("invalid", "driver_mode")
 	}
 	path := d.path(stateDir + "/boot/driver_mode")
@@ -83,6 +88,13 @@ func (d device) syncMode() error {
 	mode := "stock"
 	if s := d.read(stateDir + "/boot/driver_mode"); s != nil && *s == "led" {
 		mode = "led"
+	}
+	if s := d.read(stateDir + "/boot/driver_mode"); s != nil && *s == "custom" {
+		m, e := os.ReadFile(d.path(stateDir + "/boot/custom.selected"))
+		if e != nil {
+			return removeIfPresent(d.path(modeMirror))
+		}
+		return atomicFile(d.path(modeMirror), m)
 	}
 	if mode == "stock" {
 		return removeIfPresent(d.path(modeMirror))

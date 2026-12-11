@@ -14,6 +14,7 @@ import (
 
 const profileRoot = "/odm/etc/temperature_profile"
 
+var overlayRoots = []string{"/odm/etc", "/vendor/etc", "/my_product/etc"}
 var resourceID = regexp.MustCompile("^[a-f0-9]{64}$")
 
 type overlay struct {
@@ -24,11 +25,18 @@ type overlay struct {
 
 func digestBytes(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 func (d device) resourcePath(k string) (string, error) {
-	if !strings.HasPrefix(k, profileRoot+"/") || k == target {
+	root := ""
+	for _, r := range overlayRoots {
+		if strings.HasPrefix(k, r+"/") {
+			root = r
+			break
+		}
+	}
+	if root == "" || k == target || k == "/odm/etc/charge.cfg" {
 		return "", fault("invalid", "目标不在扩展配置目录")
 	}
-	p := d.path(profileRoot)
-	for _, part := range strings.Split(strings.TrimPrefix(k, profileRoot+"/"), "/") {
+	p := d.path(root)
+	for _, part := range strings.Split(strings.TrimPrefix(k, root+"/"), "/") {
 		if !component.MatchString(part) || part == "." || part == ".." {
 			return "", fault("invalid", "资源路径无效")
 		}
@@ -42,36 +50,44 @@ func (d device) resourcePath(k string) (string, error) {
 		}
 	}
 	st, e := os.Stat(p)
-	if e != nil || !st.Mode().IsRegular() || !(strings.HasSuffix(k, ".cfg") || strings.HasSuffix(k, ".xml")) {
+	if e != nil || !st.Mode().IsRegular() || !(strings.HasSuffix(k, ".conf") || strings.HasSuffix(k, ".cfg") || strings.HasSuffix(k, ".xml")) {
 		return "", fault("invalid", "目标文件格式不支持")
 	}
 	return p, nil
 }
 func (d device) resources() (any, error) {
 	out := []object{}
-	root := d.path(profileRoot)
-	err := filepath.WalkDir(root, func(p string, i fs.DirEntry, e error) error {
-		if e != nil {
-			return e
+	m := d.read("/proc/self/mountinfo")
+	for _, domain := range overlayRoots {
+		root := d.path(domain)
+		if _, e := os.Stat(root); os.IsNotExist(e) {
+			continue
 		}
-		if !i.Type().IsRegular() {
+		err := filepath.WalkDir(root, func(p string, i fs.DirEntry, e error) error {
+			if e != nil {
+				return e
+			}
+			if !i.Type().IsRegular() {
+				return nil
+			}
+			rel, e := filepath.Rel(root, p)
+			if e != nil {
+				return e
+			}
+			k := domain + "/" + filepath.ToSlash(rel)
+			if _, e = d.resourcePath(k); e != nil {
+				return nil
+			}
+			_, e = os.Stat(d.overlayPath(k))
+			id := digestBytes([]byte(k))
+			out = append(out, object{"key": k, "staged": e == nil, "mounted": m != nil && strings.Contains(*m, " "+k+" "), "quarantinedDigest": d.read(stateDir + "/boot/res-" + id + ".quarantine"), "consumerVerified": false})
 			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
-		rel, e := filepath.Rel(root, p)
-		if e != nil {
-			return e
-		}
-		k := profileRoot + "/" + filepath.ToSlash(rel)
-		if _, e = d.resourcePath(k); e != nil {
-			return nil
-		}
-		_, e = os.Stat(d.overlayPath(k))
-		id := digestBytes([]byte(k))
-		m := d.read("/proc/self/mountinfo")
-		out = append(out, object{"key": k, "staged": e == nil, "mounted": m != nil && strings.Contains(*m, " "+k+" "), "quarantinedDigest": d.read(stateDir + "/boot/res-" + id + ".quarantine"), "consumerVerified": false})
-		return nil
-	})
-	return out, err
+	}
+	return out, nil
 }
 func (d device) overlayPath(k string) string {
 	return d.path(stateDir + "/boot/resources/" + digestBytes([]byte(k)) + ".json")

@@ -137,11 +137,15 @@ func (d device) put(k, v string) error {
 		v = "buck=" + v
 	}
 	if key, ok := strings.CutPrefix(k, "setting:"); ok {
+		ns, name, valid := settingParts(key)
+		if !valid {
+			return fault("invalid", "无效设置名")
+		}
 		if v == absentSetting {
-			_, e := d.run("settings", "--user", "0", "delete", "system", key)
+			_, e := d.run("settings", "--user", "0", "delete", ns, name)
 			return e
 		}
-		_, e := d.run("settings", "--user", "0", "put", "system", key, v)
+		_, e := d.run("settings", "--user", "0", "put", ns, name, v)
 		return e
 	}
 	resolved, st, e := d.resolve(k)

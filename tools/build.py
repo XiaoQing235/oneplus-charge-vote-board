@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 def scan():
     subprocess.run(["betterleaks","dir",".","--config",".gitleaks.toml","--regex-engine","stdlib","--redact","--no-banner"],cwd=ROOT,check=True)
 def pack(path, files, executable=()):
@@ -41,6 +41,7 @@ def gateway():
             data=out.read_bytes()
             assert data[:4]==b"\x7fELF" and int.from_bytes(data[18:20],"little")==183
             files[dest]=data
+    files["driver.erofs"]=files.pop("preinit/driver.erofs")
     assert sum(len(v) for k,v in files.items() if k.startswith("preinit/"))<=4*1024*1024
     pack(DIST/f"charge-vote-board-gateway-{VERSION}.zip",files,
         {k for k in files if k.endswith(".sh")}|{"bin/gateway","preinit/bin/plr705-led"})

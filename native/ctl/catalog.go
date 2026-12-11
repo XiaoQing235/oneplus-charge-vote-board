@@ -34,14 +34,18 @@ func init() {
 	}
 }
 
-var dumpArgs = map[string][]string{"dump:thermal": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getCurThermalPolicy"}, "dump:battery": {"battery"}, "dump:temperature": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getThermalStatus"}}
+var dumpArgs = map[string][]string{"dump:power": {"power"}, "dump:thermalservice": {"thermalservice"}, "dump:thermal_config": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getThermalConfig"}, "dump:thermal": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getCurThermalPolicy"}, "dump:battery": {"battery"}, "dump:temperature": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getThermalStatus"}}
 
 func (d device) value(k string) (string, error) {
 	if strings.HasPrefix(k, "setting:") {
-		if v := d.setting(strings.TrimPrefix(k, "setting:")); v != nil {
-			return *v, nil
+		v, e := d.settingState(strings.TrimPrefix(k, "setting:"))
+		if e != nil {
+			return "", e
 		}
-		return "", fault("unavailable", "系统设置缺失")
+		if v == absentSetting {
+			return "", fault("unavailable", "设置缺失")
+		}
+		return v, nil
 	}
 	if a, ok := dumpArgs[k]; ok {
 		return d.run("dumpsys", a...)
@@ -86,5 +90,5 @@ func (d device) capabilities() object {
 	}
 	m, _ := d.run("getprop", "ro.product.model")
 	f, _ := d.run("getprop", "ro.build.display.id")
-	return object{"gatewayVersion": "0.8.0", "protocolVersion": 2, "matched": m == "PLR110" && f == fw, "model": m, "firmware": f, "domains": domains, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "experimental_mount_only", "resources": "temperature_profile_xml_cfg"}}
+	return object{"gatewayVersion": "0.9.0", "protocolVersion": 3, "compatibleProtocols": []int{2, 3}, "matched": m == "PLR110" && f == fw, "model": m, "firmware": f, "domains": domains, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "experimental_mount_only", "resources": "odm_vendor_product_xml_cfg_conf", "driverModes": []string{"stock", "led", "custom"}}}
 }
