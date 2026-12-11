@@ -2,6 +2,7 @@ package dev.chargeboard
 
 import android.app.*
 import android.content.Intent
+import android.net.Uri
 import android.graphics.*
 import android.os.*
 import android.util.TypedValue
@@ -32,7 +33,6 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
     val scrolls = mutableListOf<ScrollView>()
     val updates = Array(5) { mutableListOf<() -> Unit>() }
     val records = JSONArray()
-    var refreshCurve: (() -> Unit)? = null
     var end = 0L
     var report = ""
     val tabs = listOf("诊断", "控制", "热控", "工坊", "档案")
@@ -41,7 +41,7 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
             override fun run() {
                 val seconds = prefs.getInt("interval", 3)
                 if (seconds <= 0) return
-                if (foreground && !reading) sample()
+                sample()
                 if (foreground) timer.postDelayed(this, seconds * 1000L)
             }
         }
@@ -208,13 +208,13 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
                     it.optBoolean("opaque") ||
                     it.optString("key").endsWith("/otg_switch")
             }
-        if (prefs.getBoolean("direct", false) && !dangerous && exceeded.isEmpty()) {
+        fun executeBatch() {
             job({ Gateway.batch(ops) }) {
                 msg("已回读 · " + title)
                 sample()
             }
-            return
         }
+        if (prefs.getBoolean("direct", false) && !dangerous) return executeBatch()
         confirm(
             title,
             warning +
@@ -224,12 +224,8 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
                         "  " +
                         it.optString("value")
                 },
-        ) {
-            job({ Gateway.batch(ops) }) {
-                msg("已回读 · " + title)
-                sample()
-            }
-        }
+            ::executeBatch,
+        )
     }
 
     fun askOp(op: String, q: JSONObject = JSONObject()) {
@@ -302,7 +298,6 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
                             if (end > SystemClock.elapsedRealtime()) records.put(it) else end = 0
                             updates[page].toList().forEach { bind -> bind() }
                             if (page == 0) updatePins()
-                            if (page == 4) refreshCurve?.invoke()
                         },
                         { msg(it.message ?: "采样失败") },
                     )
@@ -311,7 +306,6 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     fun render() {
-        refreshCurve = null
         updates[page].clear()
         body.removeAllViews()
         heading(tabs[page])
@@ -352,49 +346,36 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
         )
     }
 
+    private fun readDocument(uri: Uri, limit: Int): ByteArray =
+        contentResolver.openInputStream(uri)!!.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val block = ByteArray(8192)
+            while (true) {
+                val n = input.read(block)
+                if (n < 0) break
+                require(out.size() + n <= limit) { "文件超出槽位容量" }
+                out.write(block, 0, n)
+            }
+            out.toByteArray()
+        }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode == RESULT_OK && requestCode == 41)
-            data?.data?.let { uri ->
-                guard {
-                    contentResolver.openInputStream(uri)!!.use {
-                        val b = it.readNBytes(524289)
-                        require(b.size <= 524288)
-                        importPreset(b.toString(Charsets.UTF_8))
-                    }
-                }
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            30, 42 -> guard {
+                val text = if (requestCode == 30) report else xmlExport
+                contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+                if (requestCode == 30) msg("已导出采样")
             }
-        if (resultCode == RESULT_OK && requestCode == 42)
-            data?.data?.let { uri ->
-                guard {
-                    contentResolver.openOutputStream(uri)!!.use {
-                        it.write(xmlExport.toByteArray())
-                    }
-                }
-            }
-        if (resultCode == RESULT_OK && requestCode == 31)
-            data?.data?.let { uri ->
+            41 -> guard { importPreset(readDocument(uri, 524288).toString(Charsets.UTF_8)) }
+            31 -> {
+                val key = resourceTarget
                 job({
-                    contentResolver.openInputStream(uri)!!.use { input ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val block = ByteArray(8192)
-                        while (true) {
-                            val n = input.read(block)
-                            if (n < 0) break
-                            require(
-                                out.size() + n <= (if (resourceTarget == null) 262144 else 524288)
-                            ) {
-                                "文件超出槽位容量"
-                            }
-                            out.write(block, 0, n)
-                        }
-                        android.util.Base64.encodeToString(
-                            out.toByteArray(),
-                            android.util.Base64.NO_WRAP,
-                        )
-                    }
+                    val bytes = readDocument(uri, if (key == null) 262144 else 524288)
+                    android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                 }) { value ->
-                    val key = resourceTarget
                     confirm(
                         "启用开机配置 " + (key?.substringAfterLast('/') ?: "charge.cfg"),
                         "下次开机以只读方式覆盖。驱动是否采用此文件中的协议参数尚未证实。",
@@ -410,13 +391,7 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
                     }
                 }
             }
-        if (resultCode == RESULT_OK && requestCode == 30)
-            data?.data?.let { uri ->
-                guard {
-                    contentResolver.openOutputStream(uri)!!.use { it.write(report.toByteArray()) }
-                    msg("已导出采样")
-                }
-            }
+        }
     }
 }
 

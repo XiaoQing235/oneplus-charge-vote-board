@@ -12,13 +12,6 @@ type rule struct {
 	Max    int    `json:"max"`
 	Note   string `json:"note"`
 }
-type resource struct {
-	Key    string `json:"key"`
-	Read   bool   `json:"read"`
-	Mode   string `json:"mode,omitempty"`
-	Write  *rule  `json:"write,omitempty"`
-	Reason string `json:"reason,omitempty"`
-}
 
 var forceRules = map[string]rule{
 	"FV_MAX":         {"int", 4080, 4130, "mV；仅允许降低当前有效值"},
@@ -88,7 +81,6 @@ func (d device) capabilities() object {
 		}
 		gs[g] = r
 	}
-	m, _ := d.run("getprop", "ro.product.model")
-	f, _ := d.run("getprop", "ro.build.display.id")
-	return object{"gatewayVersion": "0.9.0", "protocolVersion": 3, "compatibleProtocols": []int{2, 3}, "matched": m == "PLR110" && f == fw, "model": m, "firmware": f, "domains": domains, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "experimental_mount_only", "resources": "odm_vendor_product_xml_cfg_conf", "driverModes": []string{"stock", "led", "custom"}}}
+	m, f, matched := d.identity()
+	return object{"gatewayVersion": "0.9.0", "protocolVersion": 3, "compatibleProtocols": []int{2, 3}, "matched": matched, "model": m, "firmware": f, "domains": domains, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "experimental_mount_only", "resources": "odm_vendor_product_xml_cfg_conf", "driverModes": []string{"stock", "led", "custom"}}}
 }

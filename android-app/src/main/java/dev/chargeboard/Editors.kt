@@ -87,10 +87,7 @@ fun BoardActivity.xmlEditor() {
         val name = names[i]
         val xml = profiles().getString(name, "") ?: return@spinner
         val d = parseXML(xml)
-        val families =
-            (d.getElementsByTagName("thermalPolicyConfigItem").item(0) as? Element)
-                ?.children()
-                .orEmpty()
+        val families = d.policyFamilies()
         val scenes =
             families
                 .flatMap { it.children() }
@@ -137,11 +134,7 @@ fun BoardActivity.xmlEditor() {
                 val scene = scenes[j]
                 rows.removeAllViews()
                 for (grade in 1..21) {
-                    val row =
-                        scene.children().firstOrNull {
-                            it.tagName == "gear_config" &&
-                                it.getAttribute("tempGear") == grade.toString()
-                        }
+                    val row = scene.gear(grade)
                     val v =
                         label(
                             "$grade 级    charge  " +
@@ -151,30 +144,7 @@ fun BoardActivity.xmlEditor() {
                         )
                     rows.addView(v)
                     v.setOnClickListener {
-                        fields(
-                            "$grade 级 · 留空继承",
-                            listOf(
-                                "charge" to (row?.getAttribute("charge") ?: ""),
-                                "speedChargeAdd" to (row?.getAttribute("speedChargeAdd") ?: ""),
-                            ),
-                        ) { values ->
-                            val parsed = values.map { if (it.isBlank()) null else it.toInt() }
-                            val el =
-                                row
-                                    ?: d.createElement("gear_config").also {
-                                        it.setAttribute("tempGear", grade.toString())
-                                        scene.insertBefore(
-                                            it,
-                                            scene.children().firstOrNull { x ->
-                                                (x.getAttribute("tempGear").toIntOrNull() ?: 0) >
-                                                    grade
-                                            },
-                                        )
-                                    }
-                            listOf("charge", "speedChargeAdd").forEachIndexed { k, attr ->
-                                if (parsed[k] == null) el.removeAttribute(attr)
-                                else el.setAttribute(attr, parsed[k].toString())
-                            }
+                        editChargeFields(scene, grade) { values ->
                             profiles().edit().putString(name, d.xml()).apply()
                             v.text =
                                 "$grade 级    charge  " +

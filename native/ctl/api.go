@@ -54,9 +54,7 @@ var profileName = regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
 func (d device) api(cmd string, q request) (any, error) {
 	q.Key = canonical(q.Key)
 	if member(writes, cmd) {
-		m, _ := d.run("getprop", "ro.product.model")
-		f, _ := d.run("getprop", "ro.build.display.id")
-		if m != "PLR110" || f != fw {
+		if _, _, matched := d.identity(); !matched {
 			return nil, fault("unavailable", "固件或机型不匹配")
 		}
 	}
@@ -206,9 +204,7 @@ func execute() (any, error) {
 	d := device{"/", filepath.Dir(filepath.Dir(exe)), run}
 	cmd := os.Args[1]
 	if cmd == "boot_prepare" || cmd == "boot_sync_mode" || cmd == "boot_resource" {
-		m, _ := d.run("getprop", "ro.product.model")
-		f, _ := d.run("getprop", "ro.build.display.id")
-		if m != "PLR110" || f != fw {
+		if _, _, matched := d.identity(); !matched {
 			return nil, fault("unavailable", "机型或固件不匹配")
 		}
 	}

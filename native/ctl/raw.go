@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/base64"
-	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -56,8 +55,18 @@ func (d device) batch(ops []request) (any, error) {
 		return nil, fault("invalid", "批次须有 1..64 项")
 	}
 	type change struct{ key, before, target string }
-	for _, q := range ops {
-		if q.Opaque || !(q.Op == "write_raw" || q.Op == "force" || q.Op == "release" || q.Op == "vote" && q.Group == "PLC_FORCE_BUCK") {
+	keys := make([]string, len(ops))
+	for i, q := range ops {
+		switch {
+		case q.Opaque:
+			return nil, fault("invalid", "不支持的批次动作")
+		case q.Op == "write_raw":
+			keys[i] = canonical(q.Key)
+		case q.Op == "force" || q.Op == "release":
+			keys[i] = "force:" + q.Group
+		case q.Op == "vote" && q.Group == "PLC_FORCE_BUCK":
+			keys[i] = plcVote
+		default:
 			return nil, fault("invalid", "不支持的批次动作")
 		}
 	}
@@ -66,24 +75,8 @@ func (d device) batch(ops []request) (any, error) {
 	if e != nil {
 		return nil, e
 	}
-	for _, q := range ops {
-		k := canonical(q.Key)
-		switch q.Op {
-		case "write_raw":
-		case "force", "release":
-			k = "force:" + q.Group
-		case "vote":
-			if q.Group == "PLC_FORCE_BUCK" {
-				k = plcVote
-			} else {
-				return nil, fault("invalid", "普通票缺少逆操作")
-			}
-		default:
-			return nil, fault("invalid", "不支持的批次动作")
-		}
-		if q.Opaque {
-			return nil, fault("invalid", "命令型写入不能加入可恢复事务")
-		}
+	for index, q := range ops {
+		k := keys[index]
 		before, err := d.current(k)
 		if err == nil {
 			var result any
@@ -132,12 +125,16 @@ func (d device) cfg(cmd string, q request) (any, error) {
 	}
 	return object{"mode": "next_boot", "consumerVerified": false}, atomicFile(p, b)
 }
-func (d device) settingState(k string) (string, error) {
+func (d device) readSetting(k string) (string, error) {
 	ns, name, valid := settingParts(k)
 	if !valid {
 		return "", fault("invalid", "非充电配置")
 	}
-	v, e := d.run("settings", "--user", "0", "get", ns, name)
+	return d.run("settings", "--user", "0", "get", ns, name)
+}
+
+func (d device) settingState(k string) (string, error) {
+	v, e := d.readSetting(k)
 	if e != nil {
 		return "", e
 	}
@@ -146,14 +143,10 @@ func (d device) settingState(k string) (string, error) {
 	}
 	return v, nil
 }
-func (d device) slotStatus() object {
+func (d device) slotStatus(mounts *string) object {
 	staged := func(p string) bool {
 		_, e := os.Stat(d.path(stateDir + "/boot/" + p))
-		return !errors.Is(e, os.ErrNotExist) && e == nil
+		return e == nil
 	}
-	return object{"thermalStaged": staged("thermal.xml"), "cfgStaged": staged("charge.cfg"), "cfgConsumerVerified": false, "cfgMounted": d.cfgMounted(), "driverRequested": d.read(stateDir + "/boot/driver_mode"), "customPending": d.read("/metadata/plr_charge.custom.pending"), "customQuarantined": d.read("/metadata/plr_charge.custom.quarantine"), "thermalQuarantined": d.read(stateDir + "/boot/thermal.quarantine"), "cfgQuarantined": d.read(stateDir + "/boot/cfg.quarantine")}
-}
-func (d device) cfgMounted() bool {
-	m := d.read("/proc/self/mountinfo")
-	return m != nil && strings.Contains(*m, " /odm/etc/charge.cfg ")
+	return object{"thermalStaged": staged("thermal.xml"), "cfgStaged": staged("charge.cfg"), "cfgConsumerVerified": false, "cfgMounted": mounts != nil && strings.Contains(*mounts, " /odm/etc/charge.cfg "), "driverRequested": d.read(stateDir + "/boot/driver_mode"), "customPending": d.read("/metadata/plr_charge.custom.pending"), "customQuarantined": d.read("/metadata/plr_charge.custom.quarantine"), "thermalQuarantined": d.read(stateDir + "/boot/thermal.quarantine"), "cfgQuarantined": d.read(stateDir + "/boot/cfg.quarantine")}
 }

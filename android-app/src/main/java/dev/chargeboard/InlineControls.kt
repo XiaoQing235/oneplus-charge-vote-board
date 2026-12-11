@@ -211,22 +211,16 @@ fun BoardActivity.pinnedInline() {
                 if (a.has("key")) pinValues.child(a.getString("key")).display("value")
                 else snap.child("forced").display(a.optString("group"))
             live(13) { "当前值  " + value() }
-            fun submit(v: String, off: Boolean = false) {
-                val request = JSONObject(a.toString()).put("value", v)
-                if (off && request.optString("op") == "force") request.put("op", "release")
-                if (request.optBoolean("opaque")) askOp(request.getString("op"), request)
-                else send(n, listOf(request))
-            }
             val hi = c.getString("high")
             val lo = c.getString("low")
             when (c.optInt("kind")) {
-                0 -> flag(n, { value() == hi }) { submit(if (it) hi else lo, !it) }
+                0 -> flag(n, { value() == hi }) { submitCard(c, if (it) hi else lo, !it) }
                 1 -> {
                     val v =
                         range(n, value().toIntOrNull() ?: lo.toInt(), lo.toInt(), hi.toInt(), "")
-                    btn("应用") { submit(v().toString()) }
+                    btn("应用") { submitCard(c, v().toString()) }
                 }
-                else -> btn("执行") { submit(hi) }
+                else -> btn("执行") { submitCard(c, hi) }
             }
         }
     }

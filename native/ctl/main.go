@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 
@@ -24,10 +23,8 @@ const class = "/sys/class/oplus_chg/"
 const supply = "/sys/class/power_supply/"
 const target = "/odm/etc/temperature_profile/sys_thermal_control_config.xml"
 const fw = "PLR110_16.0.5.705(CN01)"
-const packagedXML = "378bdb3aedd39817c0ae1c91880073eb3d137c95919593621eb41af84e25ffdc"
 
-var watched = []string{"UFCS_CURR", "VOOC_CURR", "PPS_CURR", "WIRED_FCC", "WIRED_ICL", "COOL_DOWN"}
-var knownGroups = strings.Fields("CHG_DISABLE CHG_SUSPEND COOL_DOWN CPA_REQ_LOCK FLASH_MODE FV_MAX FV_MIN GAUGE_SHUTDOWN_VOLTAGE GAUGE_TERM_VOLTAGE GAUGE_UPDATE OTG_DISABLE PD_BOOST_DISABLE PD_SVOOC PLC_FORCE_BUCK PPS_BOOT PPS_CURR PPS_DISABLE PPS_NOT_ALLOW SC8547D_DISABLE:0 SC8547D_DISABLE:1 TARGET_SHUTDOWN_VOLTAGE TARGET_TERM_VOLTAGE UFCS_BOOT UFCS_CURR UFCS_DISABLE UFCS_NOT_ALLOW VOOC_BOOT VOOC_CHG_AUTO_MODE VOOC_CURR VOOC_DISABLE VOOC_NOT_ALLOW VOOC_VAC2V2X_UVP WIRED_CHARGE_SUSPEND WIRED_CHARGING_DISABLE WIRED_FCC WIRED_ICL")
+var watched = []string{"UFCS_CURR", "VOOC_CURR", "PPS_CURR", "WIRED_FCC", "WIRED_ICL", "COOL_DOWN", "PLC_FORCE_BUCK"}
 var settingsKeys = []string{"regular_charge_protection_switch_state", "regular_charge_protection_open_power_level", "smart_charge_protection_switch_state", "bypass_charge_state"}
 var groupName = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.:+-]*$")
 var effectiveRE = regexp.MustCompile("(?m)^\\S+: effective=(\\S+) type=(\\S+) v=(-?[0-9]+)")
@@ -108,13 +105,12 @@ func (d device) group(g string, detail bool) object {
 	}
 	return o
 }
-func (d device) setting(k string) *string {
-	s, e := d.run("settings", "--user", "0", "get", "system", k)
-	if e != nil || s == "null" || s == "" {
-		return nil
-	}
-	return &s
+func (d device) identity() (model, build string, matched bool) {
+	model, _ = d.run("getprop", "ro.product.model")
+	build, _ = d.run("getprop", "ro.build.display.id")
+	return model, build, model == "PLR110" && build == fw
 }
+
 func capture(r *regexp.Regexp, s string) *string {
 	m := r.FindStringSubmatch(s)
 	if m == nil {
@@ -138,14 +134,18 @@ func (d device) snapshot() object {
 	for _, p := range strings.Fields("usb/otg_switch battery/battery_notify_code common/chg_up_limit battery/mmi_charging_enable battery/slow_chg_en battery/cool_down common/plc common/protocol_type common/adapter_power common/cpa_power battery/voocchg_ing battery/ppschg_ing") {
 		control[filepath.Base(p)] = d.read(class + p)
 	}
-	groups := object{}
-	for _, g := range append(append([]string{}, watched...), "PLC_FORCE_BUCK") {
+	groups := map[string]object{}
+	for _, g := range watched {
 		groups[g] = d.group(g, false)
 	}
 	forced := object{}
 	names, groupErr := d.groups()
 	for _, g := range names {
-		if a := d.number(votesDir + "/" + g + "/force_active"); a != nil && *a != 0 {
+		if group, ok := groups[g]; ok {
+			if active, _ := group["force_active"].(*int); active != nil && *active != 0 {
+				forced[g] = group["force_val"]
+			}
+		} else if a := d.number(votesDir + "/" + g + "/force_active"); a != nil && *a != 0 {
 			forced[g] = d.number(votesDir + "/" + g + "/force_val")
 		}
 	}
@@ -156,7 +156,7 @@ func (d device) snapshot() object {
 		id = &v
 	}
 	if buf, e := os.ReadFile(d.path(target)); e == nil {
-		v := fmt.Sprintf("%x", sha256.Sum256(buf))
+		v := digestBytes(buf)
 		hash = &v
 		if v == originalXML {
 			x := "stock"
@@ -167,9 +167,10 @@ func (d device) snapshot() object {
 		}
 	}
 	var readonly *bool
-	if m := d.read("/proc/self/mountinfo"); m != nil {
+	mounts := d.read("/proc/self/mountinfo")
+	if mounts != nil {
 		flag := false
-		for _, l := range strings.Split(*m, "\n") {
+		for _, l := range strings.Split(*mounts, "\n") {
 			f := strings.Fields(l)
 			if len(f) > 5 && f[4] == target {
 				flag = member(strings.Split(f[5], ","), "ro")
@@ -177,11 +178,16 @@ func (d device) snapshot() object {
 		}
 		readonly = &flag
 	}
-	policy, _ := d.run("dumpsys", "activity", "service", "com.oplus.battery/.OplusBatteryService", "getCurThermalPolicy")
+	policy, _ := d.value("dump:thermal")
 	conf := object{}
 	for _, k := range settingsKeys {
-		conf[k] = d.setting(k)
+		value, err := d.readSetting(k)
+		if err != nil || value == "null" || value == "" {
+			conf[k] = nil
+		} else {
+			conf[k] = value
+		}
 	}
-	_, stagedErr := os.Stat(d.path(stateDir + "/boot/thermal.xml"))
-	return object{"slots": d.slotStatus(), "ok": true, "time": start.UnixMilli(), "duration_ms": time.Since(start).Milliseconds(), "battery": b, "usb": u, "control": control, "settings": conf, "groups": groups, "forced": forced, "groups_readable": groupErr == nil, "shell_mC": d.number("/proc/shell-temp"), "driver_id": id, "xml_hash": hash, "active_preset": active, "staged_thermal": stagedErr == nil, "readonly_bind": readonly, "policy": object{"category": capture(categoryRE, policy), "gear": numeric(capture(gearRE, policy)), "charge": numeric(capture(chargeRE, policy))}}
+	slots := d.slotStatus(mounts)
+	return object{"slots": slots, "ok": true, "time": start.UnixMilli(), "duration_ms": time.Since(start).Milliseconds(), "battery": b, "usb": u, "control": control, "settings": conf, "groups": groups, "forced": forced, "groups_readable": groupErr == nil, "shell_mC": d.number("/proc/shell-temp"), "driver_id": id, "xml_hash": hash, "active_preset": active, "staged_thermal": slots["thermalStaged"], "readonly_bind": readonly, "policy": object{"category": capture(categoryRE, policy), "gear": numeric(capture(gearRE, policy)), "charge": numeric(capture(chargeRE, policy))}}
 }

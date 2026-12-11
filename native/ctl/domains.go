@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var domains = strings.Fields("/sys/class/oplus_chg /sys/class/power_supply /sys/class/oplus_mms /sys/class/typec /proc/oplus-votable /proc/charger /proc/shell-temp /sys/firmware/devicetree/base/soc /sys/module/oplus_chg_v2/parameters")
+var domains = strings.Fields("/sys/class/oplus_chg /sys/class/power_supply /sys/class/oplus_mms /sys/class/typec /proc/oplus-votable /proc/charger /proc/shell-temp " + dtRoot + " " + paramRoot)
 var component = regexp.MustCompile("^[A-Za-z0-9_.,#:@+-]{1,160}$")
 var settingName = regexp.MustCompile("^[a-zA-Z0-9_.]{1,160}$")
 
@@ -76,7 +76,10 @@ func (d device) resolve(k string) (string, os.FileInfo, error) {
 	return "", nil, bad
 }
 func (d device) describe(k string) (object, error) {
-	if s, ok := strings.CutPrefix(k, "setting:"); ok && func() bool { _, _, valid := settingParts(s); return valid }() {
+	if s, ok := strings.CutPrefix(k, "setting:"); ok {
+		if _, _, valid := settingParts(s); !valid {
+			return nil, fault("invalid", "路径越出设备域或包含重定向")
+		}
 		return object{"key": k, "read": true, "write": true, "directory": false}, nil
 	}
 	if _, ok := dumpArgs[k]; ok {

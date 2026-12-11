@@ -17,16 +17,16 @@ const original = "c628a9a42ee82c13678daa96c551eab2d1ea685d18c270aa4bf8701fd4f16f
 const patched = "6dfb13b8852c22fae417f1545f91325d07b28f715c1660910d18b578cd16e581"
 const imageHash = "d21cad42325fe04699cf4140985e48f0675ca26bb77e96c2f37cef424c0f16fc"
 
-func verify(path, expected string) error {
+func readVerified(path, expected string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	hash := sha256.Sum256(b)
 	if hex.EncodeToString(hash[:]) != expected {
-		return errors.New("unexpected SHA-256 for " + path)
+		return nil, errors.New("unexpected SHA-256 for " + path)
 	}
-	return nil
+	return b, nil
 }
 
 // First-stage init may not have created the device nodes normally supplied by ueventd.
@@ -88,12 +88,10 @@ func mountImage(dir string, image *os.File) error {
 	return errors.New("loop device allocation busy")
 }
 
-func activate(test bool) error {
+func activate(test, custom bool) error {
 	imgPath, imgHash, modHash := "/metadata/plr_charge.led.erofs", imageHash, patched
-	custom := false
-	if len(os.Args) == 5 && os.Args[1] == "--test-custom" {
+	if custom {
 		imgPath, imgHash, modHash = os.Args[2], os.Args[3], os.Args[4]
-		custom = true
 	}
 
 	if test {
@@ -146,10 +144,11 @@ func activate(test bool) error {
 			return errors.New("charging driver already present or its state is unreadable")
 		}
 	}
-	if err := verify(driver, original); err != nil {
+	orig, err := readVerified(driver, original)
+	if err != nil {
 		return err
 	}
-	if err := verify(imgPath, imgHash); err != nil {
+	if _, err := readVerified(imgPath, imgHash); err != nil {
 		return err
 	}
 	image, err := os.Open(imgPath)
@@ -175,17 +174,13 @@ func activate(test bool) error {
 	if st, e := os.Lstat(file); e != nil || !st.Mode().IsRegular() || st.Size() > 32<<20 {
 		return errors.New("invalid module file")
 	}
-	if err := verify(file, modHash); err != nil {
+	b, err := readVerified(file, modHash)
+	if err != nil {
 		return err
 	}
 	if custom {
-		b, e := os.ReadFile(file)
-		if e != nil || len(b) < 64 || string(b[:4]) != "\x7fELF" || b[4] != 2 || b[5] != 1 || b[16] != 1 || b[17] != 0 || b[18] != 183 || b[19] != 0 {
+		if len(b) < 64 || string(b[:4]) != "\x7fELF" || b[4] != 2 || b[5] != 1 || b[16] != 1 || b[17] != 0 || b[18] != 183 || b[19] != 0 {
 			return errors.New("expected AArch64 kernel module")
-		}
-		orig, e := os.ReadFile(driver)
-		if e != nil {
-			return e
 		}
 		start := bytes.Index(orig, []byte("vermagic="))
 		if start < 0 {
@@ -196,7 +191,7 @@ func activate(test bool) error {
 			return errors.New("module vermagic mismatch")
 		}
 		if !test {
-			if e = os.WriteFile("/metadata/plr_charge.custom.pending", []byte(imgHash), 0600); e != nil {
+			if e := os.WriteFile("/metadata/plr_charge.custom.pending", []byte(imgHash), 0600); e != nil {
 				return e
 			}
 		}
@@ -209,11 +204,12 @@ func activate(test bool) error {
 }
 
 func main() {
-	test := len(os.Args) == 5 && os.Args[1] == "--test-custom" || len(os.Args) == 2 && os.Args[1] == "--test-private"
+	custom := len(os.Args) == 5 && os.Args[1] == "--test-custom"
+	test := custom || len(os.Args) == 2 && os.Args[1] == "--test-private"
 	if len(os.Args) > 1 && !test {
 		os.Exit(2)
 	}
-	if err := activate(test); err != nil {
+	if err := activate(test, custom); err != nil {
 		println("PLR110 driver overlay skipped:", err.Error())
 		if test {
 			os.Exit(1)

@@ -19,6 +19,40 @@ fun parseXML(s: String): Document {
 
 fun Element.children() = (0 until childNodes.length).mapNotNull { childNodes.item(it) as? Element }
 
+fun Document.policyFamilies() =
+    (getElementsByTagName("thermalPolicyConfigItem").item(0) as? Element)?.children().orEmpty()
+
+fun Element.gear(level: Int) =
+    children().firstOrNull { it.tagName == "gear_config" && it.getAttribute("tempGear") == level.toString() }
+
+private val chargeFields = listOf("charge", "speedChargeAdd")
+
+fun Element.setChargeFields(level: Int, values: List<String>) {
+    val parsed = values.map { if (it.isBlank()) null else it.toInt() }
+    val row = gear(level) ?: ownerDocument.createElement("gear_config").also {
+        it.setAttribute("tempGear", level.toString())
+        val next = children().firstOrNull { child ->
+            child.tagName == "gear_config" && (child.getAttribute("tempGear").toIntOrNull() ?: 0) > level
+        }
+        insertBefore(it, next)
+    }
+    chargeFields.forEachIndexed { i, attr ->
+        if (parsed[i] == null) row.removeAttribute(attr)
+        else row.setAttribute(attr, parsed[i].toString())
+    }
+}
+
+fun BoardActivity.editChargeFields(scene: Element, level: Int, done: (List<String>) -> Unit) {
+    val row = scene.gear(level)
+    fields(
+        "第 $level 级 · 留空继承",
+        chargeFields.map { it to (row?.getAttribute(it) ?: "") },
+    ) { values ->
+        scene.setChargeFields(level, values)
+        done(values)
+    }
+}
+
 fun Document.xml(): String =
     StringWriter()
         .also {
@@ -46,10 +80,7 @@ fun BoardActivity.newPreset(xml: String, initial: String) {
 
 fun BoardActivity.editPreset(name: String, xml: String) {
     val doc = parseXML(xml)
-    val policies =
-        (doc.getElementsByTagName("thermalPolicyConfigItem").item(0) as? Element)
-            ?.children()
-            .orEmpty()
+    val policies = doc.policyFamilies()
     choose("规则分类", policies.map { it.tagName }) { idx ->
         val family = policies[idx]
         val scenarios = family.children()
@@ -98,8 +129,8 @@ fun BoardActivity.editPreset(name: String, xml: String) {
                             savePreset(name, doc.xml())
                         }
                     else -> {
-                        val level = levels[gi - 2].toString()
-                        val row = rows.firstOrNull { it.getAttribute("tempGear") == level }
+                        val level = levels[gi - 2]
+                        val row = scene.gear(level)
                         choose("第 $level 级", listOf("修改充电字段", "删除整级规则")) { which ->
                             if (which == 1) {
                                 if (row != null)
@@ -107,32 +138,9 @@ fun BoardActivity.editPreset(name: String, xml: String) {
                                         scene.removeChild(row)
                                         savePreset(name, doc.xml())
                                     }
-                            } else
-                                fields(
-                                    "第 $level 级 · 留空继承",
-                                    listOf(
-                                        "充电档 charge" to (row?.getAttribute("charge") ?: ""),
-                                        "快充增量 speedChargeAdd" to
-                                            (row?.getAttribute("speedChargeAdd") ?: ""),
-                                    ),
-                                ) { v ->
-                                    val r =
-                                        row
-                                            ?: doc.createElement("gear_config").also {
-                                                it.setAttribute("tempGear", level)
-                                                val next =
-                                                    rows.firstOrNull {
-                                                        (it.getAttribute("tempGear").toIntOrNull()
-                                                            ?: 0) > level.toInt()
-                                                    }
-                                                scene.insertBefore(it, next)
-                                            }
-                                    listOf("charge", "speedChargeAdd").forEachIndexed { i, attr ->
-                                        if (v[i].isBlank()) r.removeAttribute(attr)
-                                        else r.setAttribute(attr, v[i].toInt().toString())
-                                    }
-                                    savePreset(name, doc.xml())
-                                }
+                            } else {
+                                editChargeFields(scene, level) { savePreset(name, doc.xml()) }
+                            }
                         }
                     }
                 }
@@ -147,10 +155,7 @@ fun BoardActivity.applyNow(xml: String) {
         val cat = p.optString("category")
         val gear = p.optInt("gear", -1)
         val doc = parseXML(xml)
-        val parents =
-            (doc.getElementsByTagName("thermalPolicyConfigItem").item(0) as? Element)
-                ?.children()
-                .orEmpty()
+        val parents = doc.policyFamilies()
         val scenes =
             parents
                 .flatMap { it.children() }

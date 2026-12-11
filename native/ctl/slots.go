@@ -85,22 +85,20 @@ func (d device) driverMode(mode string) error {
 	return nil
 }
 func (d device) syncMode() error {
-	mode := "stock"
-	if s := d.read(stateDir + "/boot/driver_mode"); s != nil && *s == "led" {
-		mode = "led"
-	}
-	if s := d.read(stateDir + "/boot/driver_mode"); s != nil && *s == "custom" {
-		m, e := os.ReadFile(d.path(stateDir + "/boot/custom.selected"))
-		if e != nil {
-			return removeIfPresent(d.path(modeMirror))
+	mode := d.read(stateDir + "/boot/driver_mode")
+	if mode != nil {
+		switch *mode {
+		case "led":
+			return atomicFile(d.path(modeMirror), []byte("led\n"))
+		case "custom":
+			if marker, err := os.ReadFile(d.path(stateDir + "/boot/custom.selected")); err == nil {
+				return atomicFile(d.path(modeMirror), marker)
+			}
 		}
-		return atomicFile(d.path(modeMirror), m)
 	}
-	if mode == "stock" {
-		return removeIfPresent(d.path(modeMirror))
-	}
-	return atomicFile(d.path(modeMirror), []byte("led\n"))
+	return removeIfPresent(d.path(modeMirror))
 }
+
 func removeIfPresent(p string) error {
 	e := os.Remove(p)
 	if errors.Is(e, os.ErrNotExist) {

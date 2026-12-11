@@ -46,31 +46,26 @@ fun BoardActivity.pinEditor(action: JSONObject, idx: Int = -1) {
     }
 }
 
+fun BoardActivity.submitCard(card: JSONObject, value: String, off: Boolean = false) {
+    val action = JSONObject(card.getJSONObject("action").toString()).put("value", value)
+    if (off && action.optString("op") == "force") action.put("op", "release")
+    if (action.optBoolean("opaque")) askOp(action.getString("op"), action)
+    else send(card.getString("name"), listOf(action))
+}
+
 private fun BoardActivity.runCard(c: JSONObject) {
     if (c.has("macro")) {
         send(c.getString("name"), c.getJSONArray("macro").objects())
         return
     }
-    val a = c.getJSONObject("action")
     val hi = c.getString("high")
     val lo = c.getString("low")
     val n = c.getString("name")
-    fun run(v: String, off: Boolean = false) {
-        val op = JSONObject(a.toString()).put("value", v)
-        if (off && op.optString("op") == "force") op.put("op", "release")
-        if (op.optBoolean("opaque")) askOp(op.getString("op"), op) else send(n, listOf(op))
-    }
     when (c.getInt("kind")) {
-        0 -> choose(n, listOf("开启", "关闭")) { run(if (it == 0) hi else lo, off = it == 1) }
-        1 -> adjust(n, lo.toInt(), lo.toInt(), hi.toInt(), "") { run(it.toString()) }
-        else -> run(hi)
+        0 -> choose(n, listOf("开启", "关闭")) { submitCard(c, if (it == 0) hi else lo, off = it == 1) }
+        1 -> adjust(n, lo.toInt(), lo.toInt(), hi.toInt(), "") { submitCard(c, it.toString()) }
+        else -> submitCard(c, hi)
     }
-}
-
-fun BoardActivity.pins() {
-    val a = cards().objects()
-    if (a.isNotEmpty()) heading("我的面板")
-    a.forEach { c -> btn(c.getString("name")) { runCard(c) } }
 }
 
 fun BoardActivity.browse(k: String) {

@@ -6,7 +6,6 @@ import (
 
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -349,7 +348,6 @@ func (d device) releaseAll() (any, error) {
 	if e != nil {
 		return nil, e
 	}
-	sort.Strings(names)
 	m := map[string]any{}
 	ok := true
 	for _, g := range names {

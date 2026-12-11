@@ -12,8 +12,6 @@ import (
 	"strings"
 )
 
-const profileRoot = "/odm/etc/temperature_profile"
-
 var overlayRoots = []string{"/odm/etc", "/vendor/etc", "/my_product/etc"}
 var resourceID = regexp.MustCompile("^[a-f0-9]{64}$")
 
@@ -92,6 +90,17 @@ func (d device) resources() (any, error) {
 func (d device) overlayPath(k string) string {
 	return d.path(stateDir + "/boot/resources/" + digestBytes([]byte(k)) + ".json")
 }
+func (d device) decodeResource(path, data, invalidMessage string) ([]byte, error) {
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || len(raw) == 0 || len(raw) > 524288 {
+		return nil, fault("invalid", invalidMessage)
+	}
+	if strings.HasSuffix(path, ".xml") {
+		return raw, d.validateXML(raw)
+	}
+	return raw, nil
+}
+
 func (d device) resource(cmd string, q request) (any, error) {
 	p, e := d.resourcePath(q.Key)
 	if e != nil {
@@ -100,14 +109,8 @@ func (d device) resource(cmd string, q request) (any, error) {
 	if cmd == "clear_resource" {
 		return "next_boot", removeIfPresent(d.overlayPath(q.Key))
 	}
-	raw, e := base64.StdEncoding.DecodeString(q.Value)
-	if e != nil || len(raw) == 0 || len(raw) > 524288 {
-		return nil, fault("invalid", "需要最多 512 KiB 的 base64 数据")
-	}
-	if strings.HasSuffix(q.Key, ".xml") {
-		if e = d.validateXML(raw); e != nil {
-			return nil, e
-		}
+	if _, e = d.decodeResource(q.Key, q.Value, "需要最多 512 KiB 的 base64 数据"); e != nil {
+		return nil, e
 	}
 	var original string
 	b, e := os.ReadFile(d.overlayPath(q.Key))
@@ -151,14 +154,9 @@ func (d device) prepareResource(id string) error {
 	if _, e = d.resourcePath(o.Path); e != nil {
 		return e
 	}
-	raw, e := base64.StdEncoding.DecodeString(o.Data)
-	if e != nil || len(raw) == 0 || len(raw) > 524288 {
-		return fault("invalid", "资源内容损坏")
-	}
-	if strings.HasSuffix(o.Path, ".xml") {
-		if e = d.validateXML(raw); e != nil {
-			return e
-		}
+	raw, e := d.decodeResource(o.Path, o.Data, "资源内容损坏")
+	if e != nil {
+		return e
 	}
 	if e = atomicFile(filepath.Join(d.module, ".res-"+id+".stage"), raw); e != nil {
 		return e

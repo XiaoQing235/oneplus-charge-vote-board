@@ -54,6 +54,18 @@ func TestDomainEscape(t *testing.T) {
 		t.Fatal("followed leaf link")
 	}
 }
+func TestBatchRejectsOpaqueBeforeWriting(t *testing.T) {
+	d := fixture(t)
+	key := class + "battery/cool_down"
+	ops := []request{{Op: "write_raw", Key: key, Value: "5"}, {Op: "write_raw", Key: key, Value: "6", Opaque: true}}
+	if _, err := d.api("batch", request{Ops: ops}); err == nil {
+		t.Fatal("opaque action accepted")
+	}
+	if _, err := os.Stat(d.path(stateDir + "/journal.json")); !os.IsNotExist(err) {
+		t.Fatal("batch must reject all actions before opening the journal")
+	}
+}
+
 func TestBatchCompensation(t *testing.T) {
 	d := fixture(t)
 	key := class + "battery/cool_down"
@@ -71,32 +83,13 @@ func TestBatchCompensation(t *testing.T) {
 }
 func TestSettingsAndDriverTogether(t *testing.T) {
 	d := fixture(t)
-	run := d.run
-	settings := map[string]string{}
-	d.run = func(n string, a ...string) (string, error) {
-		if n != "settings" {
-			return run(n, a...)
-		}
-		k := a[4]
-		switch a[2] {
-		case "put":
-			settings[k] = a[5]
-		case "delete":
-			delete(settings, k)
-		case "get":
-			if v, ok := settings[k]; ok {
-				return v, nil
-			}
-			return "null", nil
-		}
-		return "", nil
-	}
+	settings := simulateSettings(&d)
 	k := class + "common/chg_up_limit"
 	if e := atomicFile(d.path(k), []byte("0,95,1,90,10")); e != nil {
 		t.Fatal(e)
 	}
 	_, e := d.batch([]request{{Op: "write_raw", Key: "setting:" + settingsKeys[0], Value: "1"}, {Op: "write_raw", Key: "setting:" + settingsKeys[1], Value: "85"}, {Op: "write_raw", Key: k, Value: "1,85,1,80,10"}})
-	if e != nil || settings[settingsKeys[1]] != "85" {
+	if e != nil || settings["system:"+settingsKeys[0]] != "1" || settings["system:"+settingsKeys[1]] != "85" {
 		t.Fatal(e, settings)
 	}
 	res, e := d.restore()
@@ -133,6 +126,7 @@ func TestOpenXMLAndCfg(t *testing.T) {
 
 func TestResourceSlotIdentity(t *testing.T) {
 	d := fixture(t)
+	const profileRoot = "/odm/etc/temperature_profile"
 	k := profileRoot + "/apps/game.xml"
 	stock := []byte("<stock/>")
 	if e := atomicFile(d.path(k), stock); e != nil {

@@ -14,14 +14,6 @@ import org.json.*
 
 fun BoardActivity.startEngine(action: String) {
     val intent = Intent(this, RuleService::class.java).setAction(action)
-    if (
-        action == "quit" &&
-            !prefs.getBoolean("automation", false) &&
-            !prefs.getBoolean("comparing", false)
-    ) {
-        stopService(intent)
-        return
-    }
     startForegroundService(intent)
 }
 

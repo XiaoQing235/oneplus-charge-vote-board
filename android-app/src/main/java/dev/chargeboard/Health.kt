@@ -103,6 +103,5 @@ fun BoardActivity.health() {
                 .joinToString("\n")
     }
     heading("UFCS 曲线")
-    val curves = JSONObject(assets.open("curves.json").bufferedReader().use { it.readText() })
     matrix()
 }

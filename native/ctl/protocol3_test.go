@@ -39,8 +39,31 @@ func TestDeviceTreeBinaryAndBoundaries(t *testing.T) {
 		t.Fatal(out, e)
 	}
 }
-func TestSettingNamespacesAndV2Alias(t *testing.T) {
+
+func TestSnapshotForceAndSlots(t *testing.T) {
 	d := fixture(t)
+	for _, group := range []string{"UFCS_CURR", "CHG_DISABLE"} {
+		if err := d.put(votesDir+"/"+group+"/force_active", "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := atomicFile(d.path(stateDir+"/boot/thermal.xml"), []byte("<custom/>")); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicFile(d.path("/proc/self/mountinfo"), []byte("1 0 8:1 / "+target+" ro\n2 0 8:1 / /odm/etc/charge.cfg ro")); err != nil {
+		t.Fatal(err)
+	}
+	s := d.snapshot()
+	forced := s["forced"].(object)
+	if len(forced) != 2 || *forced["UFCS_CURR"].(*int) != 7 || *forced["CHG_DISABLE"].(*int) != 7 {
+		t.Fatal(forced)
+	}
+	slots := s["slots"].(object)
+	if slots["thermalStaged"] != true || s["staged_thermal"] != true || slots["cfgMounted"] != true || !*s["readonly_bind"].(*bool) {
+		t.Fatal(s)
+	}
+}
+func simulateSettings(d *device) map[string]string {
 	old := d.run
 	values := map[string]string{}
 	d.run = func(n string, a ...string) (string, error) {
@@ -61,13 +84,19 @@ func TestSettingNamespacesAndV2Alias(t *testing.T) {
 		}
 		return "", nil
 	}
+	return values
+}
+
+func TestSettingNamespacesAndV2Alias(t *testing.T) {
+	d := fixture(t)
+	values := simulateSettings(&d)
 	for _, key := range []string{"setting:system:usb_charge_mode", "setting:global:usb_charge_mode", "setting:secure:usb_charge_mode", "setting:usb_charge_mode"} {
 		if _, e := d.api("write_raw", request{Key: key, Value: "1"}); e != nil {
 			t.Fatal(e)
 		}
 	}
 	j, _ := d.book()
-	if len(j.Entries) != 3 {
+	if len(j.Entries) != 3 || len(values) != 3 {
 		t.Fatal(j)
 	}
 	if _, e := d.api("write_raw", request{Key: "setting:secure:unrelated", Value: "1"}); e == nil {
