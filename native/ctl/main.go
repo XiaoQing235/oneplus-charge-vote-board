@@ -24,6 +24,7 @@ const class = "/sys/class/oplus_chg/"
 const supply = "/sys/class/power_supply/"
 const target = "/odm/etc/temperature_profile/sys_thermal_control_config.xml"
 const fw = "PLR110_16.0.5.705(CN01)"
+const packagedXML = "378bdb3aedd39817c0ae1c91880073eb3d137c95919593621eb41af84e25ffdc"
 
 var watched = []string{"UFCS_CURR", "VOOC_CURR", "PPS_CURR", "WIRED_FCC", "WIRED_ICL", "COOL_DOWN"}
 var knownGroups = strings.Fields("CHG_DISABLE CHG_SUSPEND COOL_DOWN CPA_REQ_LOCK FLASH_MODE FV_MAX FV_MIN GAUGE_SHUTDOWN_VOLTAGE GAUGE_TERM_VOLTAGE GAUGE_UPDATE OTG_DISABLE PD_BOOST_DISABLE PD_SVOOC PLC_FORCE_BUCK PPS_BOOT PPS_CURR PPS_DISABLE PPS_NOT_ALLOW SC8547D_DISABLE:0 SC8547D_DISABLE:1 TARGET_SHUTDOWN_VOLTAGE TARGET_TERM_VOLTAGE UFCS_BOOT UFCS_CURR UFCS_DISABLE UFCS_NOT_ALLOW VOOC_BOOT VOOC_CHG_AUTO_MODE VOOC_CURR VOOC_DISABLE VOOC_NOT_ALLOW VOOC_VAC2V2X_UVP WIRED_CHARGE_SUSPEND WIRED_CHARGING_DISABLE WIRED_FCC WIRED_ICL")
@@ -181,5 +182,6 @@ func (d device) snapshot() object {
 	for _, k := range settingsKeys {
 		conf[k] = d.setting(k)
 	}
-	return object{"ok": true, "time": start.UnixMilli(), "duration_ms": time.Since(start).Milliseconds(), "battery": b, "usb": u, "control": control, "settings": conf, "groups": groups, "forced": forced, "groups_readable": groupErr == nil, "shell_mC": d.number("/proc/shell-temp"), "driver_id": id, "xml_hash": hash, "active_preset": active, "staged_thermal": d.read(stateDir+"/boot/thermal.xml") != nil, "readonly_bind": readonly, "policy": object{"category": capture(categoryRE, policy), "gear": numeric(capture(gearRE, policy)), "charge": numeric(capture(chargeRE, policy))}}
+	_, stagedErr := os.Stat(d.path(stateDir + "/boot/thermal.xml"))
+	return object{"ok": true, "time": start.UnixMilli(), "duration_ms": time.Since(start).Milliseconds(), "battery": b, "usb": u, "control": control, "settings": conf, "groups": groups, "forced": forced, "groups_readable": groupErr == nil, "shell_mC": d.number("/proc/shell-temp"), "driver_id": id, "xml_hash": hash, "active_preset": active, "staged_thermal": stagedErr == nil, "readonly_bind": readonly, "policy": object{"category": capture(categoryRE, policy), "gear": numeric(capture(gearRE, policy)), "charge": numeric(capture(chargeRE, policy))}}
 }

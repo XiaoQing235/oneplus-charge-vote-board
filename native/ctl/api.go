@@ -16,6 +16,10 @@ type failure struct{ code, msg string }
 func (e failure) Error() string    { return e.msg }
 func fault(code, msg string) error { return failure{code, msg} }
 func smallRead(p string, limit int64) (string, error) {
+	s, e := readBytes(p, limit)
+	return strings.TrimSpace(s), e
+}
+func readBytes(p string, limit int64) (string, error) {
 	f, e := os.Open(p)
 	if e != nil {
 		return "", e
@@ -28,11 +32,11 @@ func smallRead(p string, limit int64) (string, error) {
 	if int64(len(b)) > limit {
 		return "", fault("invalid", "内容超过大小限制")
 	}
-	return strings.TrimSpace(string(b)), nil
+	return string(b), nil
 }
 
 var commands = strings.Fields("capabilities snapshot read_batch inspect votable_detail journal force release release_all restore_all write profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
-var writes = strings.Fields("write force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
+var writes = strings.Fields("write vote force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
 
 type request struct {
 	Key   string   `json:"key"`
@@ -107,6 +111,15 @@ func (d device) api(cmd string, q request) (any, error) {
 		if !valid(*r.Write, q.Value) {
 			return nil, fault("invalid", "参数越界或格式有误")
 		}
+		if r.Write.Format == "rx" {
+			cur, e := d.current(q.Key)
+			if e != nil {
+				return nil, e
+			}
+			if strings.Split(cur, ",")[1] != strings.Split(q.Value, ",")[1] {
+				return nil, fault("invalid", "须保留当前调用者")
+			}
+		}
 		if r.Write.Format == "limit" {
 			s, e := d.value(q.Key)
 			a := strings.Split(s, ",")
@@ -153,7 +166,13 @@ func (d device) api(cmd string, q request) (any, error) {
 		}
 		return "saved", atomicFile(p, []byte(q.Value))
 	case "vote":
-		return nil, fault("unsupported", "无普通内核客户端投票的用户态入口")
+		if q.Group != "PLC_FORCE_BUCK" {
+			return nil, fault("unsupported", "没有此组的普通客户端写入口")
+		}
+		if !integer(q.Value, 0, 1) {
+			return nil, fault("invalid", "buck 仅支持 0 或 1")
+		}
+		return d.mutate(plcVote, q.Value)
 	default:
 		return nil, fault("invalid", "未知命令")
 	}
@@ -169,7 +188,7 @@ func execute() (any, error) {
 	d := device{"/", filepath.Dir(filepath.Dir(exe)), run}
 	cmd := os.Args[1]
 	if cmd == "boot_prepare" {
-		raw, e := smallRead(d.path(stateDir+"/boot/thermal.xml"), 512*1024)
+		raw, e := readBytes(d.path(stateDir+"/boot/thermal.xml"), 512*1024)
 		if e != nil {
 			return nil, e
 		}

@@ -149,6 +149,7 @@ func activate(test bool) error {
 	if err := unix.Mount(file, driver, "", unix.MS_BIND, ""); err != nil {
 		return os.NewSyscallError("bind charging driver", err)
 	}
+	println("PLR110 LED policy mounted read-only for vendor.modprobe")
 	return nil
 }
 
@@ -161,5 +162,4 @@ func main() {
 		println("PLR110 LED preparation failed:", err.Error())
 		os.Exit(1)
 	}
-	println("PLR110 LED policy mounted read-only for vendor.modprobe")
 }

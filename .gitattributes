@@ -1,3 +1,2 @@
 * text=auto eol=lf
 *.erofs -text
-reference/thermal-stock.xml -text

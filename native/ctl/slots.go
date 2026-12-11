@@ -68,7 +68,7 @@ func (d device) validateXML(input []byte) error {
 	if e != nil {
 		return e
 	}
-	if fmt.Sprintf("%x", sha256.Sum256(stock)) != originalXML {
+	if fmt.Sprintf("%x", sha256.Sum256(stock)) != packagedXML {
 		return fault("unavailable", "原厂 XML 摘要不匹配")
 	}
 	a, e := xmlTokens(stock)
@@ -133,11 +133,27 @@ func (d device) driverMode(mode string) error {
 	if mode != "stock" && mode != "led" {
 		return fault("invalid", "driver_mode")
 	}
-	// First stage can only read the metadata mirror. A mismatch is retried at post-fs-data.
-	if e := atomicFile(d.path(stateDir+"/boot/driver_mode"), []byte(mode+"\n")); e != nil {
+	path := d.path(stateDir + "/boot/driver_mode")
+	previous, e := os.ReadFile(path)
+	if e != nil && !errors.Is(e, os.ErrNotExist) {
 		return e
 	}
-	return d.syncMode()
+	if e := atomicFile(path, []byte(mode+"\n")); e != nil {
+		return e
+	}
+	if e = d.syncMode(); e != nil {
+		var undo error
+		if previous == nil {
+			undo = removeIfPresent(path)
+		} else {
+			undo = atomicFile(path, previous)
+		}
+		if undo != nil {
+			return fault("rollback", "无法还原 driver_mode: "+undo.Error())
+		}
+		return e
+	}
+	return nil
 }
 func (d device) syncMode() error {
 	mode := "stock"

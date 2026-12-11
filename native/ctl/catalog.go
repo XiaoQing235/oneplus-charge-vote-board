@@ -24,27 +24,30 @@ type resource struct {
 
 var leaf = regexp.MustCompile("^[a-zA-Z0-9_.,:-]{1,80}$")
 var nodes = map[string]rule{
+	class + "wireless/rx_disable":         {"rx", 0, 1, "0/1,调用者；只允许保留当前 2 或 5"},
 	class + "battery/mmi_charging_enable": {"int", 0, 1, "许可"},
 	class + "battery/cool_down":           {"int", 0, 27, "档位"}, class + "battery/normal_cool_down": {"int", 0, 27, "档位"},
 	class + "battery/slow_chg_en":                {"slow", 0, 100, "百分比1..100,功率1..100 W,使能0/1；读第四字段不写回"},
 	class + "battery/rechg_soc":                  {"recharge", 0, 100, "使能,百分比；启用时上限99"},
 	class + "common/chg_up_limit":                {"limit", 0, 100, "使能,上限,强制标志,回充,调用者；保留当前调用者"},
-	class + "battery/bcc_current":                {"int", 0, 73, "0.1 A 单位，0 撤销；驱动按电芯数折算"},
 	class + "common/super_endurance_mode_status": {"int", 0, 1, "依赖 deep_support"},
 	class + "usb/otg_switch":                     {"int", 0, 1, "电源角色请求"},
 }
 var blocked = map[string]string{
+	class + "battery/bcc_current":  "读缓存与写入多个 BCC_VOTER 的路径不同，不能由该节点重建各组原票",
 	class + "common/plc":           "写 switch=0|callname=… 或 switch=1|callname=…；status=N 不能恢复先前请求",
 	class + "battery/eis_current":  "读 1/-1 为测量状态，不能回滚原始电流命令",
 	class + "common/protocol_type": "写入只覆盖上报值，正常回读混有自动协议值",
-	class + "wireless/rx_disable":  "未核实本机无线接收端和可恢复的用户请求",
 }
 var forceRules = map[string]rule{
-	"UFCS_CURR": {"int", 1, 9100, "mA"}, "PPS_CURR": {"int", 1, 5000, "mA"}, "VOOC_CURR": {"int", 1, 9500, "mA"},
+	"FV_MAX":         {"int", 4080, 4130, "mV；仅允许降低当前有效值"},
+	"FV_MIN":         {"int", 4080, 4130, "mV；仅允许降低当前有效值"},
+	"PLC_FORCE_BUCK": {"int", 1, 1, "保持 buck 请求，释放以恢复仲裁"},
+	"UFCS_CURR":      {"int", 1, 9100, "mA"}, "PPS_CURR": {"int", 1, 5000, "mA"}, "VOOC_CURR": {"int", 1, 9500, "mA"},
 	"WIRED_FCC": {"int", 1, 4400, "mA；保守网关界限"}, "WIRED_ICL": {"int", 1, 3000, "mA；保守网关界限"}, "COOL_DOWN": {"int", 0, 27, "档位"},
 }
 var readers = map[string]string{
-	"/sys/class/oplus_chg":    "adapter_power cpa_power device_power ui_power protocol_type plc slow_chg_en rechg_soc chg_up_limit mmi_charging_enable cool_down normal_cool_down bcc_current eis_current super_endurance_mode_status rx_disable otg_switch voocchg_ing ppschg_ing fast_chg_type fast_charge gauge_vbat normal_current_now battery_soh battery_fcc usb_status chg_path",
+	"/sys/class/oplus_chg":    "adapter_power cpa_power device_power ui_power protocol_type plc slow_chg_en rechg_soc chg_up_limit mmi_charging_enable cool_down normal_cool_down bcc_current eis_current super_endurance_mode_status rx_disable otg_switch voocchg_ing ppschg_ing fast_chg_type fast_charge gauge_vbat normal_current_now battery_soh battery_fcc usb_status chg_path otg_online typec_cc_orientation usbtemp_volt_l usbtemp_volt_r authenticate battery_cc battery_rm battery_ui_cc battery_ui_soh charge_technology chip_soc design_capacity dual_cells_batt_health gauge_type wireless_mode wireless_type",
 	"/sys/class/power_supply": "online present status type usb_type voltage_now voltage_max current_now current_max input_current_limit capacity temp health charge_counter charge_full charge_full_design technology",
 	"/sys/class/oplus_mms":    "items data is_str_data item_id overwrite clean_overwrite",
 	"/sys/class/typec":        "power_role data_role port_type preferred_role orientation power_operation_mode usb_power_delivery_revision accessory_mode",
@@ -164,8 +167,16 @@ func (d device) value(k string) (string, error) {
 func (d device) capabilities() object {
 	names, _ := d.groups()
 	gs := map[string]object{}
+	for _, g := range knownGroups {
+		gs[g] = object{"present": false, "force": false, "release": false, "vote": false, "reason": "本次未枚举到该组"}
+	}
 	for _, g := range names {
-		o := object{"vote": false, "force": false, "release": false}
+		o := object{"present": true, "vote": false, "force": false, "release": false}
+		if g == "PLC_FORCE_BUCK" {
+			o["vote"] = true
+			o["voteClient"] = "USER_VOTER"
+			o["voteBounds"] = rule{"int", 0, 1, "0 撤销，1 提交"}
+		}
 		if r, ok := forceRules[g]; ok {
 			o["force"] = true
 			o["release"] = true

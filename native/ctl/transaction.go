@@ -93,6 +93,8 @@ func integer(s string, a, b int) bool {
 func valid(r rule, s string) bool {
 	v := strings.Split(s, ",")
 	switch r.Format {
+	case "rx":
+		return len(v) == 2 && integer(v[0], 0, 1) && (v[1] == "2" || v[1] == "5")
 	case "int":
 		return integer(s, r.Min, r.Max)
 	case "slow":
@@ -118,6 +120,13 @@ func valid(r rule, s string) bool {
 	return false
 }
 func (d device) current(k string) (string, error) {
+	if k == plcVote {
+		s, e := d.value(votesDir + "/PLC_FORCE_BUCK/status")
+		if e != nil {
+			return "", e
+		}
+		return plcState(s)
+	}
 	if g, ok := strings.CutPrefix(k, "force:"); ok {
 		if _, ok := forceRules[g]; !ok {
 			return "", fault("unsupported", "无安全写范围")
@@ -147,9 +156,28 @@ func (d device) current(k string) (string, error) {
 			s = strings.Join(v[:3], ",")
 		}
 	}
+	if r.Write.Format == "rx" {
+		body, ok := strings.CutPrefix(s, "callname=")
+		caller, flag, sep := strings.Cut(body, ":")
+		if !ok || !sep || !valid(*r.Write, flag+","+caller) {
+			return "", fault("unavailable", "无线接收状态或调用者不可核对")
+		}
+		s = flag + "," + caller
+	}
 	return s, nil
 }
 func (d device) put(k, v string) error {
+	if k == class+"wireless/rx_disable" {
+		fields := strings.Split(v, ",")
+		if len(fields) != 2 {
+			return fault("invalid", "无线接收格式")
+		}
+		v = "disable=" + fields[0] + "callname=" + fields[1]
+	}
+	if k == plcVote {
+		k = class + "common/plc"
+		v = "buck=" + v
+	}
 	if key, ok := strings.CutPrefix(k, "setting:"); ok {
 		_, e := d.run("settings", "--user", "0", "put", "system", key, v)
 		return e
@@ -339,6 +367,21 @@ func (d device) forceChange(g, s string, release bool) (any, error) {
 	} else {
 		if !valid(r, s) {
 			return nil, fault("invalid", fmt.Sprintf("%s 范围 %d..%d", g, r.Min, r.Max))
+		}
+		if g == "FV_MIN" || g == "FV_MAX" {
+			status, e := d.value(votesDir + "/" + g + "/status")
+			if e != nil {
+				return nil, e
+			}
+			m := effectiveRE.FindStringSubmatch(status)
+			if len(m) != 4 || m[1] == "none" {
+				return nil, fault("unavailable", "缺少当前有效电压")
+			}
+			target, _ := strconv.Atoi(s)
+			effective, e := strconv.Atoi(m[3])
+			if e != nil || target > effective {
+				return nil, fault("invalid", "仅允许降低当前有效浮充电压")
+			}
 		}
 		s = "1," + s
 	}

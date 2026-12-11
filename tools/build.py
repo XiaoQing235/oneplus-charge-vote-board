@@ -55,7 +55,8 @@ def client():
 def gateway():
     files={p.relative_to(ROOT/"gateway").as_posix():p.read_bytes() for p in (ROOT/"gateway").rglob("*") if p.is_file()}
     files["stock.xml"]=(ROOT/"reference/thermal-stock.xml").read_bytes()
-    assert hashlib.sha256(files["stock.xml"]).hexdigest()=="ad3ae0caa06c28267d3c3f711dd7835300616d92050de98cc3e364efe995d0dd"
+    assert hashlib.sha256(files["stock.xml"].replace(b"\n",b"\r\n")).hexdigest()=="ad3ae0caa06c28267d3c3f711dd7835300616d92050de98cc3e364efe995d0dd"
+    assert all(b"\r" not in data for name,data in files.items() if name.endswith((".sh",".prop",".xml",".conf")))
     assert hashlib.sha256(files["preinit/driver.erofs"]).hexdigest()=="d21cad42325fe04699cf4140985e48f0675ca26bb77e96c2f37cef424c0f16fc"
     subprocess.run(["go","test","./ctl"],cwd=ROOT/"native",check=True)
     with tempfile.TemporaryDirectory() as tmp:

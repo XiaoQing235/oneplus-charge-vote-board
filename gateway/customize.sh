@@ -22,5 +22,32 @@ if [ "${digest%% *}" = "$stock" ]; then
  (cd "$MODPATH/preinit" && /data/adb/ksu/bin/busybox unshare -m --propagation private ./bin/plr705-led --test-private) || abort '驱动隔离挂载自检失败'
 fi
 shash=$(sha256sum "$MODPATH/stock.xml")
-[ "${shash%% *}" = ad3ae0caa06c28267d3c3f711dd7835300616d92050de98cc3e364efe995d0dd ] || abort '原厂热控基线摘要不符'
+[ "${shash%% *}" = 378bdb3aedd39817c0ae1c91880073eb3d137c95919593621eb41af84e25ffdc ] || abort '包内热控基线摘要不符'
+base=/data/adb/plr_charge/boot
+old=/data/adb/modules/plr_screen_charge
+if [ ! -f "$base/thermal.xml" ] && [ -f "$old/module.prop" ] && grep -qx 'version=0.6.0' "$old/module.prop"; then
+ choice=aggressive
+ if [ -f "$old/selected-preset" ]; then choice=$(cat "$old/selected-preset"); fi
+ case "$choice" in
+  balanced) expected=297a1fbb74e26fe4e329931a968b2d53636664c4f360219f66097f0bc2611ab1 ;;
+  aggressive) expected=639bbddb3796a55a14c2303f1538c62a95bb1a14f04efb45fd730b3ac000d8f7 ;;
+  *) expected='' ;;
+ esac
+ if [ -n "$expected" ]; then
+  file="$old/presets/$choice.xml"
+  sum=$(sha256sum "$file")
+  if [ "${sum%% *}" = "$expected" ]; then
+   tmp=$(mktemp "$base/.migration.XXXXXXXX") || abort '创建迁移副本失败'
+   if cat "$file" > "$tmp" && mv -f "$tmp" "$base/thermal.xml"; then
+    ui_print "已迁移 0.6.0 的 $choice 热控配置，开机时重新校验"
+   else
+    rm -f "$tmp"
+    abort '迁移旧预设失败'
+   fi
+  fi
+ fi
+fi
+if [ ! -e "$base/driver_mode" ]; then
+ printf '%s\n' '{"value":"led"}' | "$MODPATH/bin/gateway" stage_driver >/dev/null || abort '初始化驱动模式失败'
+fi
 ui_print '网关已暂存；开机后可独立更新控制台。'
