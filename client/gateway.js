@@ -38,7 +38,7 @@ function thermalXML(rows){
 async function compat(args) {
  const [cmd,a,b,c]=args, base="/sys/class/oplus_chg/";
  if(cmd==="snapshot"){const s=await gateway("snapshot");s.selected_preset=s.staged_thermal?"custom":"stock";return s;}
- if(cmd==="votables"){const cap=await gateway("capabilities");return {groups:Object.keys(cap.groups).sort()};}
+ if(cmd==="votables"){const cap=await gateway("capabilities");return {groups:Object.keys(cap.groups).filter(g=>cap.groups[g].present!==false).sort()};}
  if(cmd==="votable_detail"){const data=await gateway(cmd,{group:a});return {name:a,...data};}
  let out;
  switch(cmd){
@@ -61,7 +61,7 @@ async function compat(args) {
 const simulated=new Map();
 function mockGateway(name,q){
  const simple="/sys/class/oplus_chg/battery/cool_down";
- if(name==="capabilities")return {protocolVersion:1,gatewayVersion:"预览",resources:{[simple]:{key:simple,read:true,write:{format:"int",min:0,max:27}}},groups:{UFCS_CURR:{force:true,bounds:{min:1,max:9100}},FV_MAX:{force:false,reason:"待验证"}},commands:[...protocolCommands],slots:{"thermal.xml":"next_boot","driver_mode":"next_preinit","charge.cfg":"unsupported"}};
+ if(name==="capabilities")return {protocolVersion:1,gatewayVersion:"预览",resources:{[simple]:{key:simple,read:true,write:{format:"int",min:0,max:27}}},groups:{UFCS_CURR:{force:true,bounds:{min:1,max:9100,note:"mA"}},PLC_FORCE_BUCK:{vote:true,force:false},FV_MAX:{force:false,reason:"预览未采集电压"}},commands:[...protocolCommands],slots:{"thermal.xml":"next_boot","driver_mode":"next_preinit","charge.cfg":"unsupported"}};
  if(name==="profiles")return [...simulated.keys()];
  if(name==="save_profile"){simulated.set(q.name,q.value);return "saved";}
  if(name==="delete_profile"){simulated.delete(q.name);return "deleted";}
@@ -74,6 +74,6 @@ function mockGateway(name,q){
  if(name==="release")return mockCall(["release_force",q.group]);
  if(name==="release_all")return mockCall(["release_force","all"]);
  if(name==="votable_detail")return mockCall([name,q.group]);
- if(name==="vote")throw Error("unsupported");
+ if(name==="vote"&&q.group==="PLC_FORCE_BUCK"&&["0","1"].includes(q.value))return {preview:true,actual:q.value};
  return {preview:true,command:name};
 }
