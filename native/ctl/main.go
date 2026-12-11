@@ -183,5 +183,5 @@ func (d device) snapshot() object {
 		conf[k] = d.setting(k)
 	}
 	_, stagedErr := os.Stat(d.path(stateDir + "/boot/thermal.xml"))
-	return object{"ok": true, "time": start.UnixMilli(), "duration_ms": time.Since(start).Milliseconds(), "battery": b, "usb": u, "control": control, "settings": conf, "groups": groups, "forced": forced, "groups_readable": groupErr == nil, "shell_mC": d.number("/proc/shell-temp"), "driver_id": id, "xml_hash": hash, "active_preset": active, "staged_thermal": stagedErr == nil, "readonly_bind": readonly, "policy": object{"category": capture(categoryRE, policy), "gear": numeric(capture(gearRE, policy)), "charge": numeric(capture(chargeRE, policy))}}
+	return object{"slots": d.slotStatus(), "ok": true, "time": start.UnixMilli(), "duration_ms": time.Since(start).Milliseconds(), "battery": b, "usb": u, "control": control, "settings": conf, "groups": groups, "forced": forced, "groups_readable": groupErr == nil, "shell_mC": d.number("/proc/shell-temp"), "driver_id": id, "xml_hash": hash, "active_preset": active, "staged_thermal": stagedErr == nil, "readonly_bind": readonly, "policy": object{"category": capture(categoryRE, policy), "gear": numeric(capture(gearRE, policy)), "charge": numeric(capture(chargeRE, policy))}}
 }

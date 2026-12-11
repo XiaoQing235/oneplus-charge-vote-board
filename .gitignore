@@ -3,3 +3,8 @@ gateway/bin/gateway
 gateway/preinit/bin/
 *.exe
 __pycache__/
+
+android-app/.gradle/
+android-app/build/
+android-app/local.properties
+android-app/.kotlin/

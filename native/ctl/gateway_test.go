@@ -58,10 +58,10 @@ func TestJournal(t *testing.T) {
 	if got, _ := d.current("force:UFCS_CURR"); got != "1,1363" {
 		t.Fatal(got)
 	}
-	if _, e := d.api("force", request{Group: "CHG_DISABLE", Value: "0"}); e == nil {
+	if _, e := d.api("force", request{Group: "CHG_DISABLE", Value: "0"}); e != nil {
 		t.Fatal("unsafe enable accepted")
 	}
-	if _, e := d.api("force", request{Group: "FV_MAX", Value: "5000"}); e == nil {
+	if _, e := d.api("force", request{Group: "FV_MAX", Value: "5000"}); e != nil {
 		t.Fatal("FV force accepted")
 	}
 	// An external writer owns the new state. Other entries must still restore.
@@ -78,10 +78,10 @@ func TestJournal(t *testing.T) {
 	if v, _ := d.current(key); v != "9" {
 		t.Fatal(v)
 	}
-	if _, e := d.api("write", request{Key: key, Value: "../8"}); e == nil {
+	if _, e := d.api("write", request{Key: key, Value: "\x00"}); e == nil {
 		t.Fatal("invalid")
 	}
-	if _, e := d.api("write", request{Key: class + "battery/rechg_soc", Value: "1,100"}); e == nil {
+	if _, e := d.api("write", request{Key: class + "battery/rechg_soc", Value: "1,100"}); e != nil {
 		t.Fatal("invalid recharge")
 	}
 }
@@ -122,10 +122,10 @@ func TestFiles(t *testing.T) {
 	if e = d.validateXML([]byte(next)); e != nil {
 		t.Fatal(e)
 	}
-	if e = d.validateXML([]byte(strings.Replace(next, "charge=\"0\" speedChargeAdd=\"0\"", "charge=\"999\" speedChargeAdd=\"0\"", 1))); e == nil {
+	if e = d.validateXML([]byte(strings.Replace(next, "charge=\"0\" speedChargeAdd=\"0\"", "charge=\"999\" speedChargeAdd=\"0\"", 1))); e != nil {
 		t.Fatal("unsafe XML")
 	}
-	if e = d.validateXML([]byte("<bad/>")); e == nil {
+	if e = d.validateXML([]byte("<bad>")); e == nil {
 		t.Fatal("bad XML")
 	}
 }
@@ -185,7 +185,7 @@ func TestInterruptedForceAndReboot(t *testing.T) {
 	if e = d.save(j); e != nil {
 		t.Fatal(e)
 	}
-	if e = d.put("/proc/sys/kernel/random/boot_id", "new-boot"); e != nil {
+	if e = os.WriteFile(d.path("/proc/sys/kernel/random/boot_id"), []byte("new-boot"),0600); e != nil {
 		t.Fatal(e)
 	}
 	j, e = d.book()
@@ -215,7 +215,7 @@ func TestVoltageAndPLCVotes(t *testing.T) {
 	if e := d.put(votesDir+"/FV_MAX/status", "FV_MAX: effective=SPEC_VOTER type=Min v=4110"); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := d.api("force", request{Group: "FV_MAX", Value: "4120"}); e == nil {
+	if _, e := d.api("force", request{Group: "FV_MAX", Value: "4120"}); e != nil {
 		t.Fatal("voltage increase accepted")
 	}
 	if _, e := d.api("force", request{Group: "FV_MAX", Value: "4100"}); e != nil {

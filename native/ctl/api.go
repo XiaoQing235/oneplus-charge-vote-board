@@ -35,15 +35,18 @@ func readBytes(p string, limit int64) (string, error) {
 	return string(b), nil
 }
 
-var commands = strings.Fields("capabilities snapshot read_batch inspect votable_detail journal force release release_all restore_all write profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
-var writes = strings.Fields("write vote force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
+var commands = strings.Fields("capabilities snapshot list_dir read_thermal read_batch inspect votable_detail journal force release release_all restore_all write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
+var writes = strings.Fields("stage_cfg clear_cfg write_raw batch write vote force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
 
 type request struct {
-	Key   string   `json:"key"`
-	Keys  []string `json:"keys"`
-	Group string   `json:"group"`
-	Name  string   `json:"name"`
-	Value string   `json:"value"`
+	Opaque bool      `json:"opaque"`
+	Ops    []request `json:"ops"`
+	Op     string    `json:"op"`
+	Key    string    `json:"key"`
+	Keys   []string  `json:"keys"`
+	Group  string    `json:"group"`
+	Name   string    `json:"name"`
+	Value  string    `json:"value"`
 }
 
 var profileName = regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
@@ -61,20 +64,28 @@ func (d device) api(cmd string, q request) (any, error) {
 		return d.capabilities(), nil
 	case "snapshot":
 		return d.snapshot(), nil
+	case "list_dir":
+		return d.listDir(q.Key)
 	case "inspect":
-		r, ok := d.catalog()[q.Key]
-		if !ok {
-			return nil, fault("invalid", "未列入能力清单")
+		return d.describe(q.Key)
+	case "read_thermal":
+		if q.Name == "stock" {
+			return readBytes(filepath.Join(d.module, "stock.xml"), 524288)
 		}
-		return r, nil
+		if q.Name == "staged" {
+			return readBytes(d.path(stateDir+"/boot/thermal.xml"), 524288)
+		}
+		return readBytes(d.path(target), 524288)
+	case "batch":
+		return d.batch(q.Ops)
 	case "read_batch":
 		if len(q.Keys) == 0 || len(q.Keys) > 128 {
 			return nil, fault("invalid", "批次长度须为 1..128")
 		}
-		cat := d.catalog()
+
 		m := object{}
 		for _, k := range q.Keys {
-			if r, ok := cat[k]; !ok || !r.Read {
+			if r, e := d.describe(k); e != nil || r["read"] != true || r["directory"] == true {
 				m[k] = object{"code": "unavailable"}
 				continue
 			}
@@ -103,31 +114,10 @@ func (d device) api(cmd string, q request) (any, error) {
 		return d.releaseAll()
 	case "force", "release":
 		return d.forceChange(q.Group, q.Value, cmd == "release")
-	case "write":
-		r, ok := d.catalog()[q.Key]
-		if !ok || r.Write == nil {
-			return nil, fault("unsupported", "无可恢复的写接口")
-		}
-		if !valid(*r.Write, q.Value) {
-			return nil, fault("invalid", "参数越界或格式有误")
-		}
-		if r.Write.Format == "rx" {
-			cur, e := d.current(q.Key)
-			if e != nil {
-				return nil, e
-			}
-			if strings.Split(cur, ",")[1] != strings.Split(q.Value, ",")[1] {
-				return nil, fault("invalid", "须保留当前调用者")
-			}
-		}
-		if r.Write.Format == "limit" {
-			s, e := d.value(q.Key)
-			a := strings.Split(s, ",")
-			if e != nil || len(a) != 5 || strings.Split(q.Value, ",")[4] != a[4] {
-				return nil, fault("invalid", "请保留原调用者字段")
-			}
-		}
-		return d.mutate(q.Key, q.Value)
+	case "write", "write_raw":
+		return d.writeRaw(q)
+	case "stage_cfg", "clear_cfg":
+		return d.cfg(cmd, q)
 	case "stage_thermal":
 		if e := d.validateXML([]byte(q.Value)); e != nil {
 			return nil, e
@@ -167,7 +157,11 @@ func (d device) api(cmd string, q request) (any, error) {
 		return "saved", atomicFile(p, []byte(q.Value))
 	case "vote":
 		if q.Group != "PLC_FORCE_BUCK" {
-			return nil, fault("unsupported", "没有此组的普通客户端写入口")
+			if !d.groupExists(q.Group) || !d.canWrite(votesDir+"/"+q.Group+"/vote") {
+				return nil, fault("unsupported", "驱动未导出普通投票入口")
+			}
+			q.Key = votesDir + "/" + q.Group + "/vote"
+			return d.writeRaw(q)
 		}
 		if !integer(q.Value, 0, 1) {
 			return nil, fault("invalid", "buck 仅支持 0 或 1")

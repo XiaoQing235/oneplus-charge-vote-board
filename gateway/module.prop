@@ -1,6 +1,6 @@
 id=plr_screen_charge
 name=OnePlus Charge Vote Board Gateway
-version=0.7.0
-versionCode=7
+version=0.8.0
+versionCode=8
 author=Codex
 description=PLR110 .705 硬件网关，外置控制台、预设与开机槽位。

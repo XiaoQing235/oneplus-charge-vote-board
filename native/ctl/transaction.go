@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+
 	"os"
 	"path/filepath"
 	"sort"
@@ -90,35 +90,6 @@ func integer(s string, a, b int) bool {
 	n, e := strconv.Atoi(s)
 	return e == nil && strconv.Itoa(n) == s && n >= a && n <= b
 }
-func valid(r rule, s string) bool {
-	v := strings.Split(s, ",")
-	switch r.Format {
-	case "rx":
-		return len(v) == 2 && integer(v[0], 0, 1) && (v[1] == "2" || v[1] == "5")
-	case "int":
-		return integer(s, r.Min, r.Max)
-	case "slow":
-		return len(v) == 3 && integer(v[0], 1, 100) && integer(v[1], 1, 100) && integer(v[2], 0, 1)
-	case "recharge":
-		return len(v) == 2 && integer(v[0], 0, 1) && integer(v[1], 0, 100) && (v[0] == "0" || v[1] != "100")
-	case "limit":
-		if len(v) != 5 {
-			return false
-		}
-		for i, x := range v {
-			if !integer(x, 0, 100) {
-				return false
-			}
-			if (i == 0 || i == 2) && !integer(x, 0, 1) {
-				return false
-			}
-		}
-		a, _ := strconv.Atoi(v[1])
-		b, _ := strconv.Atoi(v[3])
-		return v[0] == "0" || a > 0 && b <= a
-	}
-	return false
-}
 func (d device) current(k string) (string, error) {
 	if k == plcVote {
 		s, e := d.value(votesDir + "/PLC_FORCE_BUCK/status")
@@ -128,7 +99,7 @@ func (d device) current(k string) (string, error) {
 		return plcState(s)
 	}
 	if g, ok := strings.CutPrefix(k, "force:"); ok {
-		if _, ok := forceRules[g]; !ok {
+		if !d.groupExists(g) {
 			return "", fault("unsupported", "无安全写范围")
 		}
 		p := votesDir + "/" + g + "/"
@@ -137,52 +108,50 @@ func (d device) current(k string) (string, error) {
 			return "", e
 		}
 		v, e := d.value(p + "force_val")
-		if !integer(a, 0, 1) || !integer(v, 0, 2147483647) {
+		if !integer(a, 0, 1) || !integer(v, 0, 4294967295) {
 			return "", fault("unavailable", "无有效原始投票快照")
 		}
 		return a + "," + v, e
 	}
-	r, ok := d.catalog()[k]
-	if !ok || r.Write == nil {
-		return "", fault("unsupported", "没有可恢复写合同")
+	if key, yes := strings.CutPrefix(k, "setting:"); yes {
+		return d.settingState(key)
+	}
+	if _, e := d.describe(k); e != nil {
+		return "", e
 	}
 	s, e := d.value(k)
 	if e != nil {
 		return "", e
 	}
-	if r.Write.Format == "slow" {
+	if k == class+"battery/slow_chg_en" {
 		v := strings.Split(s, ",")
 		if len(v) == 4 {
 			s = strings.Join(v[:3], ",")
 		}
 	}
-	if r.Write.Format == "rx" {
-		body, ok := strings.CutPrefix(s, "callname=")
-		caller, flag, sep := strings.Cut(body, ":")
-		if !ok || !sep || !valid(*r.Write, flag+","+caller) {
-			return "", fault("unavailable", "无线接收状态或调用者不可核对")
-		}
-		s = flag + "," + caller
-	}
 	return s, nil
 }
 func (d device) put(k, v string) error {
-	if k == class+"wireless/rx_disable" {
-		fields := strings.Split(v, ",")
-		if len(fields) != 2 {
-			return fault("invalid", "无线接收格式")
-		}
-		v = "disable=" + fields[0] + "callname=" + fields[1]
-	}
 	if k == plcVote {
 		k = class + "common/plc"
 		v = "buck=" + v
 	}
 	if key, ok := strings.CutPrefix(k, "setting:"); ok {
+		if v == absentSetting {
+			_, e := d.run("settings", "--user", "0", "delete", "system", key)
+			return e
+		}
 		_, e := d.run("settings", "--user", "0", "put", "system", key, v)
 		return e
 	}
-	f, e := os.OpenFile(d.path(k), os.O_WRONLY|os.O_TRUNC, 0)
+	resolved, st, e := d.resolve(k)
+	if e != nil {
+		return e
+	}
+	if !st.Mode().IsRegular() {
+		return fault("invalid", "需要常规节点")
+	}
+	f, e := os.OpenFile(resolved, os.O_WRONLY|os.O_TRUNC, 0)
 	if e != nil {
 		return e
 	}
@@ -277,14 +246,6 @@ func (d device) mutate(k, want string) (any, error) {
 	} else {
 		j.Order = append(j.Order, k)
 	}
-	// An observed value must be expressible through the same store on rollback.
-	r, node := nodes[k]
-	if key, setting := strings.CutPrefix(k, "setting:"); setting {
-		r, node = settingRule(key), true
-	}
-	if node && !valid(r, before) {
-		return nil, fault("unsupported", "原值不能写回；拒绝开启不可精确恢复的事务")
-	}
 	j.Entries[k] = en
 	if e = d.save(j); e != nil {
 		return nil, e
@@ -326,6 +287,10 @@ func (d device) restore() (any, error) {
 	for i := len(keys) - 1; i >= 0; i-- {
 		k := keys[i]
 		en := j.Entries[k]
+		if strings.HasPrefix(k, "command:") {
+			results[k] = "manual: command has no verified inverse"
+			continue
+		}
 		s, e := d.current(k)
 		if e != nil {
 			results[k] = e.Error()
@@ -358,9 +323,8 @@ func (d device) restore() (any, error) {
 	return object{"complete": len(j.Entries) == 0, "results": results}, nil
 }
 func (d device) forceChange(g, s string, release bool) (any, error) {
-	r, ok := forceRules[g]
-	if !ok {
-		return nil, fault("unsupported", "此组未核实安全写方向")
+	if !d.groupExists(g) {
+		return nil, fault("invalid", "投票组不存在")
 	}
 	now, e := d.current("force:" + g)
 	if e != nil {
@@ -369,23 +333,8 @@ func (d device) forceChange(g, s string, release bool) (any, error) {
 	if release {
 		s = "0," + strings.Split(now, ",")[1]
 	} else {
-		if !valid(r, s) {
-			return nil, fault("invalid", fmt.Sprintf("%s 范围 %d..%d", g, r.Min, r.Max))
-		}
-		if g == "FV_MIN" || g == "FV_MAX" {
-			status, e := d.value(votesDir + "/" + g + "/status")
-			if e != nil {
-				return nil, e
-			}
-			m := effectiveRE.FindStringSubmatch(status)
-			if len(m) != 4 || m[1] == "none" {
-				return nil, fault("unavailable", "缺少当前有效电压")
-			}
-			target, _ := strconv.Atoi(s)
-			effective, e := strconv.Atoi(m[3])
-			if e != nil || target > effective {
-				return nil, fault("invalid", "仅允许降低当前有效浮充电压")
-			}
+		if !integer(s, 0, 4294967295) {
+			return nil, fault("invalid", "驱动使用 u32")
 		}
 		s = "1," + s
 	}
@@ -400,9 +349,7 @@ func (d device) releaseAll() (any, error) {
 	m := map[string]any{}
 	ok := true
 	for _, g := range names {
-		if _, yes := forceRules[g]; !yes {
-			continue
-		}
+
 		a, e := d.forceChange(g, "", true)
 		if e != nil {
 			m[g] = e.Error()

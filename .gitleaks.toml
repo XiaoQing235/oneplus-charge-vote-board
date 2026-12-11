@@ -1,0 +1,5 @@
+[extend]
+useDefault = true
+[[allowlists]]
+description = "AAPT-generated stable resource IDs"
+paths = ['''android-app[/\\]build[/\\]intermediates[/\\]stable_resource_ids_file[/\\].*[/\\]stableIds\.txt$''']
