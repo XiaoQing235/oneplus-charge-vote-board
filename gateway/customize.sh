@@ -1,0 +1,26 @@
+[ "$(getprop ro.product.model)" = PLR110 ] && [ "$(getprop ro.build.display.id)" = 'PLR110_16.0.5.705(CN01)' ] || abort '仅适配 PLR110_16.0.5.705(CN01)'
+[ "$KSU" = true ] && [ "${KSU_LATE_LOAD:-0}" != 1 ] && /data/adb/ksud module preinit status >/dev/null 2>&1 || abort '需要当前内核支持 KernelSU preinit'
+driver=/vendor_dlkm/lib/modules/oplus_chg_v2.ko
+stock=c628a9a42ee82c13678daa96c551eab2d1ea685d18c270aa4bf8701fd4f16f82
+digest=$(sha256sum "$driver") || abort '读取当前驱动失败'
+case ${digest%% *} in
+  "$stock"|272f4cd355b69cc38a1924926eae9e82fc21a93332ce53c9a805322e13ffd38a|6dfb13b8852c22fae417f1545f91325d07b28f715c1660910d18b578cd16e581) ;;
+  *) abort '当前驱动与适配的固件不匹配' ;;
+esac
+ls -Z "$driver" | grep -q '^u:object_r:vendor_file:s0 ' || abort '当前驱动安全标签不匹配'
+image=$(sha256sum "$MODPATH/preinit/driver.erofs") || abort '读取驱动镜像失败'
+[ "${image%% *}" = d21cad42325fe04699cf4140985e48f0675ca26bb77e96c2f37cef424c0f16fc ] || abort '驱动镜像校验失败'
+set_perm "$MODPATH/preinit/bin/plr705-led" 0 0 0755
+set_perm "$MODPATH/bin/gateway" 0 0 0755
+set_perm "$MODPATH/bin/gateway.sh" 0 0 0755
+set_perm "$MODPATH/post-fs-data.sh" 0 0 0755
+set_perm "$MODPATH/uninstall.sh" 0 0 0755
+umask 077
+mkdir -p /data/adb/plr_charge/boot /data/adb/plr_charge/ui /data/adb/plr_charge/profiles || abort '创建持久目录失败'
+chmod 0700 /data/adb/plr_charge /data/adb/plr_charge/boot /data/adb/plr_charge/ui /data/adb/plr_charge/profiles
+if [ "${digest%% *}" = "$stock" ]; then
+ (cd "$MODPATH/preinit" && /data/adb/ksu/bin/busybox unshare -m --propagation private ./bin/plr705-led --test-private) || abort '驱动隔离挂载自检失败'
+fi
+shash=$(sha256sum "$MODPATH/stock.xml")
+[ "${shash%% *}" = ad3ae0caa06c28267d3c3f711dd7835300616d92050de98cc3e364efe995d0dd ] || abort '原厂热控基线摘要不符'
+ui_print '网关已暂存；开机后可独立更新控制台。'
