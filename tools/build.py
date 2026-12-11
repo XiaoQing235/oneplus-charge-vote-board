@@ -1,11 +1,8 @@
 """Build the independent gateway and/or the self-contained offline control board."""
 import argparse
-import base64
 import hashlib
-import json
 import os
 from pathlib import Path
-import re
 import stat
 import subprocess
 import tempfile
@@ -28,30 +25,6 @@ def pack(path, files, executable=()):
         assert archive.testzip() is None
         assert all(archive.read(k)==v for k,v in files.items())
     print(path.name,hashlib.sha256(path.read_bytes()).hexdigest())
-def asset(name):
-    return (ROOT/"client"/name).read_text(encoding="utf-8")
-def integrity(s):
-    return "'sha256-"+base64.b64encode(hashlib.sha256(s.encode()).digest()).decode()+"'"
-def client():
-    html=asset("index.html").replace("<!--LAB-->",asset("lab.html"))
-    xml=(ROOT/"reference/thermal-stock.xml").read_text(encoding="utf-8")
-    stock="const STOCK_XML = "+json.dumps(xml,ensure_ascii=True).replace("<","\\u003c")+";"
-    html=html.replace("<!--STOCK-->","<script>"+stock+"</script>")
-    digests=[integrity(stock)]
-    def script(m):
-        code=asset(m[1])
-        assert "</script" not in code.lower()
-        digests.append(integrity(code))
-        return "<script>"+code+"</script>"
-    html=re.sub(r'<script src="([a-z]+\.js)"></script>',script,html)
-    css=asset("ui.css")
-    html=html.replace('<link rel="stylesheet" href="ui.css">',"<style>"+css+"</style>")
-    html=html.replace("script-src 'self'","script-src "+" ".join(digests)).replace("style-src 'self'","style-src "+integrity(css))
-    assert "<script src=" not in html and "<!--LAB-->" not in html
-    data=html.encode()
-    (DIST/"client.html").write_bytes(data)
-    pack(DIST/f"charge-vote-board-client-{VERSION}.zip",{"client.html":data,"deploy_client.py":(ROOT/"tools/deploy_client.py").read_bytes()})
-    scan()
 def gateway():
     files={p.relative_to(ROOT/"gateway").as_posix():p.read_bytes() for p in (ROOT/"gateway").rglob("*") if p.is_file()}
     files["stock.xml"]=(ROOT/"reference/thermal-stock.xml").read_bytes()
@@ -74,8 +47,7 @@ def gateway():
     scan()
 if __name__=="__main__":
     cli=argparse.ArgumentParser()
-    cli.add_argument("component",choices=["all","gateway","client"],nargs="?",default="all")
-    component=cli.parse_args().component
+    cli.add_argument("component",choices=["gateway"],nargs="?",default="gateway")
+    cli.parse_args()
     DIST.mkdir(exist_ok=True)
-    if component in ("all","gateway"):gateway()
-    if component in ("all","client"):client()
+    gateway()
