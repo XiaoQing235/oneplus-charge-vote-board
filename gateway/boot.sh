@@ -7,10 +7,8 @@ umask 077
 mkdir -p "$base/boot" "$base/profiles" "$base/ui"
 chmod 0700 "$base" "$base/boot" "$base/profiles" "$base/ui"
 "$dir/bin/gateway" boot_sync_mode >/dev/null
-[ -f "$base/boot/thermal.xml" ] || exit 0
-"$dir/bin/gateway" boot_prepare >/dev/null
-trap 'rm -f "$dir/.thermal.stage"' EXIT
-chcon u:object_r:vendor_configs_file:s0 "$dir/.thermal.stage"
-chmod 0444 "$dir/.thermal.stage"
-/data/adb/ksu/bin/busybox unshare -m --propagation private /system/bin/sh "$dir/policy-mount.sh" test
-/system/bin/sh "$dir/policy-mount.sh"
+for slot in thermal cfg; do
+ if ! /system/bin/sh "$dir/apply-slot.sh" "$slot"; then
+  log -t ChargeBoard "slot $slot failed; inspect stock mount"
+ fi
+done
