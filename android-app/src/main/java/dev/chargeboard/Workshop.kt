@@ -52,12 +52,13 @@ private fun BoardActivity.runCard(c: JSONObject) {
     val hi = c.getString("high")
     val lo = c.getString("low")
     val n = c.getString("name")
-    fun run(v: String) {
+    fun run(v: String, off: Boolean = false) {
         val op = JSONObject(a.toString()).put("value", v)
-        send(n, listOf(op))
+        if (off && op.optString("op") == "force") op.put("op", "release")
+        if (op.optBoolean("opaque")) askOp(op.getString("op"), op) else send(n, listOf(op))
     }
     when (c.getInt("kind")) {
-        0 -> choose(n, listOf("开启", "关闭")) { run(if (it == 0) hi else lo) }
+        0 -> choose(n, listOf("开启", "关闭")) { run(if (it == 0) hi else lo, off = it == 1) }
         1 -> adjust(n, lo.toInt(), lo.toInt(), hi.toInt(), "") { run(it.toString()) }
         else -> run(hi)
     }
@@ -110,7 +111,10 @@ private fun BoardActivity.inspectNode(k: String, writable: Boolean) {
                     }
                 }
             }
-            3 -> pinEditor(node(k, 1))
+            3 ->
+                choose("固定写入方式", listOf("可回读写入", "命令型写入")) { i ->
+                    pinEditor(node(k, 1).put("opaque", i == 1))
+                }
         }
     }
 }

@@ -222,6 +222,8 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        page = state?.getInt("page", 0) ?: 0
+        resourceTarget = state?.getString("resourceTarget")
         val root = column()
         status = label("正在连接充电网关", 14).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
         root.addView(status)
@@ -327,6 +329,12 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     var resourceTarget: String? = null
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putInt("page", page)
+        out.putString("resourceTarget", resourceTarget)
+    }
 
     fun pickConfig(target: String? = null) {
         resourceTarget = target

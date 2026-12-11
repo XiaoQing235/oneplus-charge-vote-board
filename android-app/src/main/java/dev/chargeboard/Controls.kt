@@ -152,7 +152,16 @@ fun BoardActivity.forcePanel(g: String) {
                 job({ Gateway.call("votable_detail", obj("group" to g)) as JSONObject }) {
                     detail(it.optString("status"), g)
                 }
-            3 -> pinEditor(group("force", g, 0))
+            3 -> {
+                val types = listOf("force", "release") + (if (vote) listOf("vote") else emptyList())
+                choose("固定的投票操作", types) { i ->
+                    pinEditor(
+                        group(types[i], g, 1).apply {
+                            if (types[i] == "vote" && g != "PLC_FORCE_BUCK") put("opaque", true)
+                        }
+                    )
+                }
+            }
             4 ->
                 if (g == "PLC_FORCE_BUCK") {
                     choose("USER_VOTER", listOf("撤销", "提交")) {
