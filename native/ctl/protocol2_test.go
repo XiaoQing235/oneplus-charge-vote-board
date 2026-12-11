@@ -130,3 +130,53 @@ func TestOpenXMLAndCfg(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestResourceSlotIdentity(t *testing.T) {
+	d := fixture(t)
+	k := profileRoot + "/apps/game.xml"
+	stock := []byte("<stock/>")
+	if e := atomicFile(d.path(k), stock); e != nil {
+		t.Fatal(e)
+	}
+	if e := atomicFile(d.path("/proc/self/mountinfo"), []byte("fixture")); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := d.api("stage_resource", request{Key: k, Value: "PG5ldy8+"}); e != nil {
+		t.Fatal(e)
+	}
+	id := digestBytes([]byte(k))
+	if e := d.prepareResource(id); e != nil {
+		t.Fatal(e)
+	}
+	meta, _ := os.ReadFile(filepath.Join(d.module, ".res-"+id+".meta"))
+	if string(meta) != k+"\n"+digestBytes(stock)+"\n" {
+		t.Fatal(string(meta))
+	}
+	if _, e := d.api("stage_resource", request{Key: profileRoot + "/../config", Value: "QQ=="}); e == nil {
+		t.Fatal("unsafe target accepted")
+	}
+	if _, e := d.api("clear_resource", request{Key: k}); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestRejectedMountKeepsPreviousXML(t *testing.T) {
+	d := fixture(t)
+	p := d.path(stateDir + "/boot/thermal.xml")
+	if e := atomicFile(p, []byte("<old/>")); e != nil {
+		t.Fatal(e)
+	}
+	original := d.run
+	d.run = func(n string, args ...string) (string, error) {
+		if n == "sh" {
+			return "", os.ErrPermission
+		}
+		return original(n, args...)
+	}
+	if _, e := d.api("stage_thermal", request{Value: "<new/>"}); e == nil {
+		t.Fatal("private mount rejection ignored")
+	}
+	b, _ := os.ReadFile(p)
+	if string(b) != "<old/>" {
+		t.Fatal(string(b))
+	}
+}
