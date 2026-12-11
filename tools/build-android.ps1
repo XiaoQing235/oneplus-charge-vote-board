@@ -22,6 +22,6 @@ try {
     & (Join-Path $tools 'apksigner.bat') verify --verbose $apk.FullName
     if ($LASTEXITCODE) { throw 'APK signature verification failed' }
     New-Item -ItemType Directory -Path dist -Force | Out-Null
-    Copy-Item -LiteralPath $apk.FullName -Destination 'dist/charge-vote-board-0.8.0.apk'
-    Get-FileHash 'dist/charge-vote-board-0.8.0.apk'
+    Copy-Item -LiteralPath $apk.FullName -Destination 'dist/charge-vote-board-0.9.0.apk'
+    Get-FileHash 'dist/charge-vote-board-0.9.0.apk'
 } finally { Pop-Location }

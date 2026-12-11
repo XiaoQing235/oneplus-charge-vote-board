@@ -5,7 +5,10 @@ import org.json.*
 fun BoardActivity.cards() = JSONArray(prefs.getString("cards", "[]"))
 
 private fun BoardActivity.saveCards(a: List<JSONObject>) {
-    prefs.edit().putString("cards", JSONArray(a).toString()).apply()
+    val json = JSONArray(a).toString()
+    prefs.edit().putString("cards", json).putBoolean("cardsDirty", true).apply()
+    syncPins(json)
+    if (pages.isNotEmpty()) pages[0].removeAllViews()
     render()
 }
 
@@ -70,7 +73,7 @@ fun BoardActivity.pins() {
     a.forEach { c -> btn(c.getString("name")) { runCard(c) } }
 }
 
-private fun BoardActivity.browse(k: String) {
+fun BoardActivity.browse(k: String) {
     job({ Gateway.call("list_dir", obj("key" to k)) as JSONArray }) { arr ->
         val items = arr.objects()
         choose(
@@ -82,7 +85,12 @@ private fun BoardActivity.browse(k: String) {
         ) { i ->
             val r = items[i]
             val key = r.getString("key")
-            if (r.optBoolean("directory")) browse(key) else inspectNode(key, r.optBoolean("write"))
+            if (r.optBoolean("directory")) browse(key)
+            else if (key.startsWith("/sys/firmware/devicetree/"))
+                job({ Gateway.call("read_dt", obj("key" to key)) }) {
+                    detail(it.toString(), key.substringAfterLast("/"))
+                }
+            else inspectNode(key, r.optBoolean("write"))
         }
     }
 }
@@ -121,7 +129,7 @@ private fun BoardActivity.inspectNode(k: String, writable: Boolean) {
 
 private fun BoardActivity.macro(existing: Int = -1) {
     val all = cards().objects().toMutableList()
-    val buttons = all.filter { it.has("action") }
+    val buttons = all.filter { it.has("action") && !it.child("action").optBoolean("opaque") }
     if (buttons.isEmpty()) {
         msg("先从节点或投票器固定一个控件")
         return
@@ -167,6 +175,8 @@ private fun BoardActivity.macro(existing: Int = -1) {
 }
 
 fun BoardActivity.workshop() {
+    automationPanel()
+    diagnosticTools()
     btn("浏览投票器 · " + cap.child("groups").length() + " 组") {
         val g = cap.child("groups").keys().asSequence().sorted().toList()
         choose("投票器", g) { forcePanel(g[it]) }

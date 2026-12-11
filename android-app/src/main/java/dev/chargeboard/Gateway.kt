@@ -22,7 +22,7 @@ fun group(op: String, name: String, v: Any = "") =
 
 object Gateway {
     private val commands =
-        "resources stage_resource clear_resource snapshot capabilities list_dir inspect read_batch write_raw batch force release vote release_all journal restore_all read_thermal stage_thermal clear_thermal stage_driver stage_cfg clear_cfg votable_detail"
+        "profiles get_profile save_profile delete_profile dmesg_charge read_dt getprop resources stage_resource clear_resource snapshot capabilities list_dir inspect read_batch write_raw batch force release vote release_all journal restore_all read_thermal stage_thermal clear_thermal stage_driver stage_cfg clear_cfg votable_detail"
             .split(" ")
             .toSet()
 

@@ -22,9 +22,15 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
     var page = 0
     var foreground = false
     var reading = false
+    var pinsBusy = false
+    var pinValues = JSONObject()
+    var xmlExport = ""
     var snap = JSONObject()
     var cap = JSONObject()
-    val points = mutableListOf<Float>()
+    val frames = mutableListOf<PowerFrame>()
+    val pages = mutableListOf<LinearLayout>()
+    val scrolls = mutableListOf<ScrollView>()
+    val updates = Array(5) { mutableListOf<() -> Unit>() }
     val records = JSONArray()
     var refreshCurve: (() -> Unit)? = null
     var end = 0L
@@ -33,8 +39,10 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
     val tick =
         object : Runnable {
             override fun run() {
-                if (foreground && (page == 0 || page == 4) && !reading) sample()
-                if (foreground) timer.postDelayed(this, 3000)
+                val seconds = prefs.getInt("interval", 3)
+                if (seconds <= 0) return
+                if (foreground && !reading) sample()
+                if (foreground) timer.postDelayed(this, seconds * 1000L)
             }
         }
 
@@ -194,6 +202,19 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
         val warning =
             if (exceeded.isEmpty()) ""
             else "超出该固件历史参考范围：" + exceeded.joinToString { it.optString("group") } + "。\n"
+        val dangerous =
+            ops.any {
+                it.optString("op") == "force" ||
+                    it.optBoolean("opaque") ||
+                    it.optString("key").endsWith("/otg_switch")
+            }
+        if (prefs.getBoolean("direct", false) && !dangerous && exceeded.isEmpty()) {
+            job({ Gateway.batch(ops) }) {
+                msg("已回读 · " + title)
+                sample()
+            }
+            return
+        }
         confirm(
             title,
             warning +
@@ -224,35 +245,8 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
         super.onCreate(state)
         page = state?.getInt("page", 0) ?: 0
         resourceTarget = state?.getString("resourceTarget")
-        val root = column()
-        status = label("正在连接充电网关", 14).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        root.addView(status)
-        val scroll = ScrollView(this)
-        body = column().apply { setPadding(dp(18), dp(3), dp(18), dp(20)) }
-        scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val nav = LinearLayout(this)
-        tabs.forEachIndexed { i, n ->
-            nav.addView(
-                MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle)
-                    .apply {
-                        text = n
-                        minWidth = 0
-                        minimumWidth = 0
-                        setPadding(0, 0, 0, 0)
-                        setOnClickListener {
-                            page = i
-                            scroll.scrollTo(0, 0)
-                            render()
-                            if (i == 0 || i == 4) sample()
-                        }
-                    },
-                LinearLayout.LayoutParams(0, -2, 1f),
-            )
-        }
-        root.addView(nav)
-        setContentView(root)
-        render()
+        com.google.android.material.color.DynamicColors.applyToActivityIfAvailable(this)
+        shellLayout()
     }
 
     override fun onStart() {
@@ -260,8 +254,9 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
         foreground = true
         job({ Gateway.call("capabilities") as JSONObject }) {
             cap = it
-            check(it.optInt("protocolVersion") == 2) { "需要协议 v2 底座" }
+            check(it.optInt("protocolVersion") in 2..3) { "需要协议 v2 或 v3 底座" }
             msg(it.optString("firmware") + " · v" + it.optString("gatewayVersion"))
+            restorePins()
             render()
         }
         timer.post(tick)
@@ -291,13 +286,12 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
                         {
                             snap = it
                             val w = net(it)
-                            if (w.isFinite()) {
-                                points.add(w.toFloat())
-                                if (points.size > 80) points.removeAt(0)
-                            }
+                            frames.add(PowerFrame(System.currentTimeMillis(), w, bus(it)))
+                            if (frames.size > 100) frames.removeAt(0)
                             if (end > SystemClock.elapsedRealtime()) records.put(it) else end = 0
-                            if (page == 0 || page == 1) render()
-                            else if (page == 4) refreshCurve?.invoke()
+                            updates[page].toList().forEach { bind -> bind() }
+                            if (page == 0) updatePins()
+                            if (page == 4) refreshCurve?.invoke()
                         },
                         { msg(it.message ?: "采样失败") },
                     )
@@ -307,11 +301,12 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
 
     fun render() {
         refreshCurve = null
+        updates[page].clear()
         body.removeAllViews()
         heading(tabs[page])
         when (page) {
-            0 -> dashboard()
-            1 -> controls()
+            0 -> overview()
+            1 -> controlPanel()
             2 -> thermal()
             3 -> workshop()
             4 -> health()
@@ -348,6 +343,24 @@ class BoardActivity : androidx.appcompat.app.AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode == RESULT_OK && requestCode == 41)
+            data?.data?.let { uri ->
+                guard {
+                    contentResolver.openInputStream(uri)!!.use {
+                        val b = it.readNBytes(524289)
+                        require(b.size <= 524288)
+                        importPreset(b.toString(Charsets.UTF_8))
+                    }
+                }
+            }
+        if (resultCode == RESULT_OK && requestCode == 42)
+            data?.data?.let { uri ->
+                guard {
+                    contentResolver.openOutputStream(uri)!!.use {
+                        it.write(xmlExport.toByteArray())
+                    }
+                }
+            }
         if (resultCode == RESULT_OK && requestCode == 31)
             data?.data?.let { uri ->
                 job({
@@ -402,95 +415,3 @@ fun net(s: JSONObject): Double {
 }
 
 fun watts(n: Double) = if (n.isFinite()) "%.2f W".format(n) else "—"
-
-fun BoardActivity.dashboard() {
-    val forced = snap.child("forced")
-    if (forced.length() > 0) {
-        heading("强制值生效中")
-        line(forced.keys().asSequence().joinToString(" · ") { it + " " + forced.optString(it) })
-        btn("释放全部强制") { askOp("release_all") }
-    }
-    body.addView(label(watts(net(snap)), 48))
-    line("电池净充入功率")
-    val history = points.toList()
-    body.addView(
-        object : View(this) {
-            val ink =
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = color(com.google.android.material.R.attr.colorPrimary)
-                    strokeWidth = dp(2).toFloat()
-                }
-
-            override fun onDraw(c: Canvas) {
-                if (history.size < 2) return
-                val lo = history.min()
-                val span = (history.max() - lo).coerceAtLeast(1f)
-                val xy =
-                    history.mapIndexed { i, v ->
-                        Pair(
-                            i * width.toFloat() / (history.size - 1),
-                            height - 4 - (v - lo) / span * (height - 8),
-                        )
-                    }
-                xy.zipWithNext().forEach { (a, b) ->
-                    c.drawLine(a.first, a.second, b.first, b.second, ink)
-                }
-            }
-        },
-        LinearLayout.LayoutParams(-1, dp(76)),
-    )
-    val u = snap.child("usb")
-    val ctl = snap.child("control")
-    val p = snap.child("policy")
-    line(
-        "USB  " +
-            u.display("usb_type") +
-            "  ·  " +
-            watts(u.optDouble("voltage_now") * u.optDouble("current_now") / 1e12)
-    )
-    line(
-        "协议 " +
-            ctl.display("protocol_type") +
-            "   场景 " +
-            p.display("category") +
-            "   热等级 " +
-            p.display("gear")
-    )
-    val reasons = mutableListOf<String>()
-    if (forced.length() > 0) reasons.add("调试强制值覆盖了组内投票")
-    if (ctl.optString("mmi_charging_enable") == "0") reasons.add("MMI 已请求暂停充电")
-    if (ctl.optString("cool_down").toIntOrNull()?.let { it > 0 } == true)
-        reasons.add("当前 CoolDown 档 " + ctl.optString("cool_down"))
-    val groups = snap.child("groups")
-    groups.keys().forEach { g ->
-        val e = groups.child(g).child("effective")
-        if (e.length() > 0 && e.optString("client") != "none")
-            reasons.add(g + "  " + e.display("client") + " → " + e.display("value"))
-    }
-    line(reasons.joinToString("\n").ifBlank { "等待驱动样本" })
-    btn("驱动与挂载详情") {
-        detail(
-            "build-id  " +
-                snap.display("driver_id") +
-                "\nXML  " +
-                snap.display("xml_hash") +
-                "\n只读绑定  " +
-                snap.display("readonly_bind") +
-                "\n" +
-                snap.child("slots").toString(2)
-        )
-    }
-    btn(if (end > 0) "停止记录 · 已采 " + records.length() + " 帧" else "开始限时记录") {
-        if (end > 0) {
-            end = 0
-            render()
-        } else
-            choose("记录时长", listOf("30 秒", "60 秒", "120 秒")) {
-                while (records.length() > 0) records.remove(0)
-                end = SystemClock.elapsedRealtime() + listOf(30000, 60000, 120000)[it]
-                sample()
-            }
-    }
-    btn("导出 " + records.length() + " 帧") { export(records.toString(2)) }
-    pins()
-}

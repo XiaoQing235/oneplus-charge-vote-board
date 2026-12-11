@@ -18,6 +18,10 @@ private val telemetry =
         "双电芯状态" to listOf(BASE + "battery/dual_cells_batt_health"),
         "Type-C 接口温度" to listOf(BASE + "usb/usbtemp_value", "/sys/class/power_supply/usb/temp"),
         "USB 热敏电压 · 左 / 右" to listOf(BASE + "usb/usbtemp_volt_l", BASE + "usb/usbtemp_volt_r"),
+        "Type-C 左温度" to listOf(BASE + "usb/usbtemp_l", BASE + "usb/usbtemp_left"),
+        "Type-C 右温度" to listOf(BASE + "usb/usbtemp_r", BASE + "usb/usbtemp_right"),
+        "插头方向" to listOf(BASE + "usb/typec_cc_orientation", "/sys/class/typec/port0/orientation"),
+        "OTG" to listOf(BASE + "usb/otg_switch", BASE + "usb/otg_online"),
         "故障位" to listOf(BASE + "battery/battery_notify_code"),
     )
 private val faults =
@@ -100,77 +104,5 @@ fun BoardActivity.health() {
     }
     heading("UFCS 曲线")
     val curves = JSONObject(assets.open("curves.json").bufferedReader().use { it.readText() })
-    val grid = column()
-    val select = Spinner(this)
-    select.adapter =
-        ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("原厂适配器", "第三方适配器"))
-    body.addView(select)
-    body.addView(grid)
-    fun draw(branch: String) {
-        grid.removeAllViews()
-        val data = curves.getJSONObject(branch)
-        val rows = data.getJSONArray("rows")
-        val soc = data.getJSONArray("soc")
-        val temp = data.getJSONArray("temp")
-        val b = snap.child("battery")
-        val pct = b.optInt("capacity", -1)
-        val t = if (snap.isNull("shell_mC")) Int.MIN_VALUE else snap.getInt("shell_mC") / 100
-        val si =
-            (0 until soc.length() - 1).firstOrNull {
-                pct >= soc.getInt(0) && pct <= soc.getInt(it + 1)
-            }
-        val ti =
-            (0 until temp.length() - 1).firstOrNull {
-                t >= temp.getInt(0) && t < temp.getInt(it + 1)
-            }
-        for (i in 0 until rows.length()) {
-            grid.addView(label("SOC " + soc.getInt(i) + "–" + soc.getInt(i + 1) + " %"))
-            val row = rows.getJSONArray(i)
-            val strip = LinearLayout(this)
-            val scroll = HorizontalScrollView(this)
-            scroll.addView(strip)
-            grid.addView(scroll)
-            for (j in 0 until row.length()) {
-                val tuples = row.getJSONArray(j)
-                val current = i == si && j == ti
-                strip.addView(
-                    Button(this).apply {
-                        text =
-                            (if (current) "● " else "") +
-                                "${temp.getDouble(j)/10}–${temp.getDouble(j+1)/10}°"
-                        isSelected = current
-                        setOnClickListener {
-                            detail(
-                                (0 until tuples.length()).joinToString("\n") {
-                                    (it + 1).toString() + "   " + tuples.getJSONArray(it).toString()
-                                },
-                                "母线 mV / 电池 mV / 母线 mA / 退出标志 / 时间",
-                            )
-                        }
-                    }
-                )
-            }
-        }
-    }
-    var previous = Pair(snap.child("battery").optInt("capacity"), snap.optInt("shell_mC"))
-    refreshCurve = {
-        val now = Pair(snap.child("battery").optInt("capacity"), snap.optInt("shell_mC"))
-        if (now != previous) {
-            previous = now
-            draw(if (select.selectedItemPosition == 0) "oplus" else "third")
-        }
-    }
-    select.onItemSelectedListener =
-        object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-
-            override fun onItemSelected(
-                p: AdapterView<*>?,
-                v: android.view.View?,
-                pos: Int,
-                id: Long,
-            ) {
-                draw(if (pos == 0) "oplus" else "third")
-            }
-        }
+    matrix()
 }

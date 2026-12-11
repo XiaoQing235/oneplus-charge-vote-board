@@ -9,7 +9,7 @@ import javax.xml.transform.stream.StreamResult
 import org.w3c.dom.*
 import org.xml.sax.InputSource
 
-private fun parseXML(s: String): Document {
+fun parseXML(s: String): Document {
     val factory = DocumentBuilderFactory.newInstance()
     factory.isExpandEntityReferences = false
     val builder = factory.newDocumentBuilder()
@@ -17,10 +17,9 @@ private fun parseXML(s: String): Document {
     return builder.parse(InputSource(StringReader(s)))
 }
 
-private fun Element.children() =
-    (0 until childNodes.length).mapNotNull { childNodes.item(it) as? Element }
+fun Element.children() = (0 until childNodes.length).mapNotNull { childNodes.item(it) as? Element }
 
-private fun Document.xml(): String =
+fun Document.xml(): String =
     StringWriter()
         .also {
             TransformerFactory.newInstance()
@@ -29,15 +28,15 @@ private fun Document.xml(): String =
         }
         .toString()
 
-private fun BoardActivity.profiles() = getSharedPreferences("thermal", 0)
+fun BoardActivity.profiles() = getSharedPreferences("thermal", 0)
 
-private fun BoardActivity.savePreset(name: String, xml: String) {
+fun BoardActivity.savePreset(name: String, xml: String) {
     require(name.isNotBlank() && name.length <= 80)
     profiles().edit().putString(name, xml).apply()
     render()
 }
 
-private fun BoardActivity.newPreset(xml: String, initial: String) {
+fun BoardActivity.newPreset(xml: String, initial: String) {
     fields("预设名称", listOf("名称" to initial)) {
         val n = it.first()
         require(!profiles().contains(n)) { "已有同名预设" }
@@ -45,7 +44,7 @@ private fun BoardActivity.newPreset(xml: String, initial: String) {
     }
 }
 
-private fun BoardActivity.editPreset(name: String, xml: String) {
+fun BoardActivity.editPreset(name: String, xml: String) {
     val doc = parseXML(xml)
     val policies =
         (doc.getElementsByTagName("thermalPolicyConfigItem").item(0) as? Element)
@@ -142,7 +141,7 @@ private fun BoardActivity.editPreset(name: String, xml: String) {
     }
 }
 
-private fun BoardActivity.applyNow(xml: String) {
+fun BoardActivity.applyNow(xml: String) {
     job({ Gateway.call("snapshot") as org.json.JSONObject }) { fresh ->
         val p = fresh.child("policy")
         val cat = p.optString("category")
@@ -168,11 +167,9 @@ private fun BoardActivity.applyNow(xml: String) {
 }
 
 fun BoardActivity.thermal() {
-    btn("从原厂基线新建") {
-        newPreset(assets.open("thermal-stock.xml").bufferedReader().use { it.readText() }, "新预设")
-    }
+    templatePanel()
     btn("从设备配置新建") {
-        choose("读取来源", listOf("已挂载配置", "下次开机配置")) { i ->
+        choose("读取来源", listOf("已挂载配置", "开机配置")) { i ->
             job({
                 Gateway.call("read_thermal", obj("name" to if (i == 0) "active" else "staged"))
                     .toString()
@@ -181,29 +178,7 @@ fun BoardActivity.thermal() {
             }
         }
     }
-    profiles().all.keys.sorted().forEach { name ->
-        btn(name) {
-            val xml = profiles().getString(name, "")!!
-            choose(name, listOf("编辑场景与温区", "复制预设", "应用至开机槽", "请求当前场景档位", "删除预设")) {
-                when (it) {
-                    0 -> editPreset(name, xml)
-                    1 -> newPreset(xml, name + " 副本")
-                    2 ->
-                        confirm("下次开机使用此预设", name) {
-                            job({ Gateway.call("stage_thermal", obj("value" to xml)) }) {
-                                msg("预设已暂存")
-                            }
-                        }
-                    3 -> applyNow(xml)
-                    4 ->
-                        confirm("删除预设", name) {
-                            profiles().edit().remove(name).apply()
-                            render()
-                        }
-                }
-            }
-        }
-    }
+    xmlEditor()
     btn("下次开机恢复原厂热控") { askOp("clear_thermal") }
     btn("其他热控配置槽位") {
         job({ Gateway.call("resources") as org.json.JSONArray }) { arr ->
@@ -222,8 +197,8 @@ fun BoardActivity.thermal() {
     btn("导入实验性 charge.cfg") { pickConfig() }
     btn("关闭 charge.cfg 覆盖") { askOp("clear_cfg") }
     btn("选择开机驱动") {
-        choose("下次开机生效", listOf("原厂驱动", "去亮屏票驱动")) {
-            askOp("stage_driver", obj("value" to if (it == 0) "stock" else "led"))
+        choose("下次开机生效", listOf("原厂驱动", "去亮屏票驱动", "自定义 EROFS")) {
+            askOp("stage_driver", obj("value" to listOf("stock", "led", "custom")[it]))
         }
     }
 }
