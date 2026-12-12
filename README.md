@@ -27,7 +27,7 @@ adb shell am start -n dev.chargeboard/.BoardActivity
 
 ## 源码与构建
 
-android-app/ 是独立应用，native/ctl/ 实现协议和事务，native/main.go 与 gateway/preinit/ 管理驱动，gateway/ 提供安装与挂载。reference/ 保存 .705 热控基线。client/ 保留历史 WebUI 源码和复用的曲线数据。KernelSU 的内嵌页只显示健康状态。
+android-app/ 是独立应用，native/ctl/ 实现协议和事务，native/main.go 与 gateway/preinit/ 管理驱动，gateway/ 提供安装与挂载。reference/ 保存 .705 热控基线与 84 条 UFCS 曲线。KernelSU 的内嵌页只显示网关健康状态。
 
 使用 Python、Go 和 BetterLeaks 构建底座。App 使用 JDK 21、Gradle 8.9、Android SDK 34 和 build-tools 34.0.0。向脚本传入本机目录，无需提交 local.properties。可选环境变量 BOARD_MAVEN_CACHE 指向本机 Maven 布局的依赖镜像。Android 构建生成可安装的开发签名 APK，后续覆盖安装需沿用同一签名。构建脚本执行 BetterLeaks 工作树脱敏扫描。
 

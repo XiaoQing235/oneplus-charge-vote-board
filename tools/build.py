@@ -1,4 +1,4 @@
-"""Build the independent gateway and/or the self-contained offline control board."""
+"""Build and verify the KernelSU charging gateway."""
 import argparse
 import hashlib
 import os

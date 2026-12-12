@@ -30,14 +30,13 @@ dependencies {
 
 def boardAssets = layout.buildDirectory.dir('generated/boardAssets')
 def prepareAssets = tasks.register('prepareBoardAssets') {
-    inputs.files('../reference/thermal-stock.xml', '../client/curves.js')
+    inputs.files('../reference/thermal-stock.xml', '../reference/curves.json')
     outputs.dir(boardAssets)
     doLast {
         def out = boardAssets.get().asFile
         out.mkdirs()
         new File(out, 'thermal-stock.xml').bytes = file('../reference/thermal-stock.xml').bytes
-        def data = file('../client/curves.js').getText('UTF-8').trim()
-        data = data.substring(data.indexOf('{'), data.lastIndexOf('}') + 1)
+        def data = file('../reference/curves.json').getText('UTF-8').trim()
         def parsed = new groovy.json.JsonSlurper().parseText(data)
         assert parsed.size() == 2 && parsed.values().every { branch -> branch.rows.sum { it.size() } == 42 }
         new File(out, 'curves.json').setText(data, 'UTF-8')
