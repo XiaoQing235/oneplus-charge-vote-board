@@ -1,6 +1,6 @@
 id=plr_screen_charge
 name=OnePlus Charge Vote Board Gateway
-version=0.9.0
-versionCode=9
-author=Codex
-description=PLR110 .705 硬件网关，外置控制台、预设与开机槽位。
+version=1.0.0
+versionCode=10
+author=ChargeBoard
+description=通用充电硬件网关（协议 v4：常驻管道、全能力硬件读写与安全开机槽位）

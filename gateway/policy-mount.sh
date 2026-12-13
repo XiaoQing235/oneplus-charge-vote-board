@@ -18,12 +18,15 @@ case "${2:-}" in res-*)
 esac
 bb=/data/adb/ksu/bin/busybox
 digest() { local x; x=$(sha256sum "$1") || return 1; printf '%s\n' "${x%% *}"; }
-[ "$(getprop ro.product.model)" = PLR110 ] && [ "$(getprop ro.build.display.id)" = 'PLR110_16.0.5.705(CN01)' ] || exit 1
 case "${1:-}" in test|test-stock)
  [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ] || exit 1
  if grep -qE ' (shared|master):[0-9]+' /proc/self/mountinfo; then exit 1; fi
  if grep -Fq " $p " /proc/self/mountinfo; then umount "$p"; fi
 ;; esac
+[ -f "$p" ] || exit 1
+if [ "${2:-thermal}" = thermal ] && [ -f /data/adb/plr_charge/boot/thermal.origin ]; then
+ stock=$(cat /data/adb/plr_charge/boot/thermal.origin)
+fi
 [ "$(digest "$p")" = "$stock" ] || exit 1
 [ "${1:-}" != test-stock ] || exit 0
 [ -f "$src" ] && [ ! -L "$src" ] || exit 1

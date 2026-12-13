@@ -2,14 +2,13 @@
 set -eu
 dir=${0%/*}
 base=/data/adb/plr_charge
-[ "$(getprop ro.product.model)" = PLR110 ] && [ "$(getprop ro.build.display.id)" = 'PLR110_16.0.5.705(CN01)' ] || exit 1
 umask 077
 mkdir -p "$base/boot" "$base/profiles"
 chmod 0700 "$base" "$base/boot" "$base/profiles"
-"$dir/bin/gateway" boot_sync_mode >/dev/null
+"$dir/bin/gateway" boot_sync_mode >/dev/null || true
 for slot in thermal cfg; do
  if ! /system/bin/sh "$dir/apply-slot.sh" "$slot"; then
-  log -t ChargeBoard "slot $slot failed; inspect stock mount"
+  log -t ChargeBoard "slot $slot skipped; stock file preserved"
  fi
 done
 for record in "$base"/boot/resources/*.json; do

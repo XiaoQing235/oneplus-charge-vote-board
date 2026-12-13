@@ -138,6 +138,16 @@ func (d device) api(cmd string, q request) (any, error) {
 		if e := d.validateXML([]byte(q.Value)); e != nil {
 			return nil, e
 		}
+		// Record stock thermal digest once when unmounted so OTA updates can also safely use thermal slot.
+		originPath := d.path(stateDir + "/boot/thermal.origin")
+		if _, statErr := os.Stat(originPath); os.IsNotExist(statErr) {
+			mounts := d.read("/proc/self/mountinfo")
+			if mounts == nil || !strings.Contains(*mounts, " "+target+" ") {
+				if stockBuf, readErr := os.ReadFile(d.path(target)); readErr == nil && len(stockBuf) > 0 {
+					_ = atomicFile(originPath, []byte(digestBytes(stockBuf)+"\n"))
+				}
+			}
+		}
 		candidate, e := os.CreateTemp(d.module, ".test-thermal-")
 		if e != nil {
 			return nil, e
