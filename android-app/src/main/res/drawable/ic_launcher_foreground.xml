@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer power gauge arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31.4,76.6 A32,32 0 1,1 76.6,76.6"
+        android:strokeColor="#FFA7FFEB"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.5" />
+    <!-- Precision lightning bolt -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M57.5,28 L37,58 L52,58 L48.5,80 L71,48 L55.5,48 Z" />
+</vector>

@@ -11,7 +11,7 @@ try {
     $env:JAVA_HOME = (Resolve-Path $Jdk).Path
     $env:ANDROID_HOME = (Resolve-Path $Sdk).Path
     $gradleCommand = Join-Path $Gradle 'bin/gradle.bat'
-    $options = @('-p','android-app','--console=plain','assembleDebug')
+    $options = @('-p','android-app','--console=plain','testDebugUnitTest','assembleDebug')
     if ($Offline) { $options += '--offline' }
     & $gradleCommand @options
     if ($LASTEXITCODE) { throw 'Android build failed' }
@@ -22,6 +22,6 @@ try {
     & (Join-Path $tools 'apksigner.bat') verify --verbose $apk.FullName
     if ($LASTEXITCODE) { throw 'APK signature verification failed' }
     New-Item -ItemType Directory -Path dist -Force | Out-Null
-    Copy-Item -LiteralPath $apk.FullName -Destination 'dist/charge-vote-board-0.9.0.apk'
-    Get-FileHash 'dist/charge-vote-board-0.9.0.apk'
+    Copy-Item -LiteralPath $apk.FullName -Destination 'dist/charge-vote-board-1.0.0.apk'
+    Get-FileHash 'dist/charge-vote-board-1.0.0.apk'
 } finally { Pop-Location }
