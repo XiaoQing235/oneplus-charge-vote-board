@@ -163,7 +163,7 @@ func TestInterruptedForceAndReboot(t *testing.T) {
 	if e = d.put(votesDir+"/UFCS_CURR/force_val", "1363"); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = d.restore(); e != nil {
+	if _, e = d.restore(false); e != nil {
 		t.Fatal(e)
 	}
 	if current, _ := d.current(k); current != "0,7" {

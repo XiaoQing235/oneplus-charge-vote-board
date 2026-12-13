@@ -34,7 +34,7 @@ func TestDeviceTreeBinaryAndBoundaries(t *testing.T) {
 	if _, e = d.api("write_raw", request{Key: k, Value: "2"}); e != nil {
 		t.Fatal(e)
 	}
-	out, e := d.restore()
+	out, e := d.restore(false)
 	if e != nil || out.(object)["complete"] != true {
 		t.Fatal(out, e)
 	}
@@ -99,10 +99,13 @@ func TestSettingNamespacesAndV2Alias(t *testing.T) {
 	if len(j.Entries) != 3 || len(values) != 3 {
 		t.Fatal(j)
 	}
-	if _, e := d.api("write_raw", request{Key: "setting:secure:unrelated", Value: "1"}); e == nil {
-		t.Fatal("unrelated key")
+	if _, e := d.api("write_raw", request{Key: "setting:secure:unrelated", Value: "1"}); e != nil {
+		t.Fatal("v4 gateway must allow general setting keys:", e)
 	}
-	if _, e := d.restore(); e != nil || len(values) != 0 {
+	if _, e := d.api("write_raw", request{Key: "setting:badns:key", Value: "1"}); e == nil {
+		t.Fatal("invalid namespace allowed")
+	}
+	if _, e := d.restore(false); e != nil || len(values) != 0 {
 		t.Fatal(e, values)
 	}
 }

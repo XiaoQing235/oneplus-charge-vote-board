@@ -14,7 +14,7 @@ func TestNewNodeAndGroupDiscovered(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	list, e := d.listDir("/proc/charger/plc/ufcs")
+	list, e := d.listDir("/proc/charger/plc/ufcs", "")
 	if e != nil || len(list.([]object)) != 1 {
 		t.Fatal(list, e)
 	}
@@ -27,7 +27,7 @@ func TestNewNodeAndGroupDiscovered(t *testing.T) {
 	if _, e = d.api("release_all", request{}); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = d.restore(); e != nil {
+	if _, e = d.restore(false); e != nil {
 		t.Fatal(e)
 	}
 	if got, _ := d.current("/proc/charger/plc/ufcs/future"); got != "4" {
@@ -69,7 +69,7 @@ func TestBatchRejectsOpaqueBeforeWriting(t *testing.T) {
 func TestBatchCompensation(t *testing.T) {
 	d := fixture(t)
 	key := class + "battery/cool_down"
-	_, e := d.batch([]request{{Op: "write_raw", Key: key, Value: "5"}, {Op: "force", Group: "missing", Value: "14"}})
+	_, e := d.batch(request{Ops: []request{{Op: "write_raw", Key: key, Value: "5"}, {Op: "force", Group: "missing", Value: "14"}}})
 	if e == nil {
 		t.Fatal("missing node accepted")
 	}
@@ -88,11 +88,11 @@ func TestSettingsAndDriverTogether(t *testing.T) {
 	if e := atomicFile(d.path(k), []byte("0,95,1,90,10")); e != nil {
 		t.Fatal(e)
 	}
-	_, e := d.batch([]request{{Op: "write_raw", Key: "setting:" + settingsKeys[0], Value: "1"}, {Op: "write_raw", Key: "setting:" + settingsKeys[1], Value: "85"}, {Op: "write_raw", Key: k, Value: "1,85,1,80,10"}})
+	_, e := d.batch(request{Ops: []request{{Op: "write_raw", Key: "setting:" + settingsKeys[0], Value: "1"}, {Op: "write_raw", Key: "setting:" + settingsKeys[1], Value: "85"}, {Op: "write_raw", Key: k, Value: "1,85,1,80,10"}}})
 	if e != nil || settings["system:"+settingsKeys[0]] != "1" || settings["system:"+settingsKeys[1]] != "85" {
 		t.Fatal(e, settings)
 	}
-	res, e := d.restore()
+	res, e := d.restore(false)
 	if e != nil || res.(object)["complete"] != true || len(settings) != 0 {
 		t.Fatal(res, e, settings)
 	}

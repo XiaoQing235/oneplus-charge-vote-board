@@ -10,9 +10,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
-var overlayRoots = []string{"/odm/etc", "/vendor/etc", "/my_product/etc"}
+var overlayRoots = []string{"/odm/etc", "/vendor/etc", "/my_product/etc", "/system_ext/etc", "/product/etc"}
 var resourceID = regexp.MustCompile("^[a-f0-9]{64}$")
 
 type overlay struct {
@@ -22,7 +23,17 @@ type overlay struct {
 }
 
 func digestBytes(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
-func (d device) resourcePath(k string) (string, error) {
+
+func isSupportedConfigExt(k string) bool {
+	for _, ext := range []string{".conf", ".cfg", ".xml", ".json", ".txt"} {
+		if strings.HasSuffix(k, ext) {
+			return true
+		}
+	}
+	return false
+}
+
+func (d device) resolveOverlayPath(k string, allowDedicated bool) (string, error) {
 	root := ""
 	for _, r := range overlayRoots {
 		if strings.HasPrefix(k, r+"/") {
@@ -30,8 +41,11 @@ func (d device) resourcePath(k string) (string, error) {
 			break
 		}
 	}
-	if root == "" || k == target || k == "/odm/etc/charge.cfg" {
+	if root == "" {
 		return "", fault("invalid", "目标不在扩展配置目录")
+	}
+	if !allowDedicated && (k == target || k == "/odm/etc/charge.cfg") {
+		return "", fault("invalid", "请使用专用热控或 charge.cfg 槽位操作此文件")
 	}
 	p := d.path(root)
 	for _, part := range strings.Split(strings.TrimPrefix(k, root+"/"), "/") {
@@ -48,14 +62,20 @@ func (d device) resourcePath(k string) (string, error) {
 		}
 	}
 	st, e := os.Stat(p)
-	if e != nil || !st.Mode().IsRegular() || !(strings.HasSuffix(k, ".conf") || strings.HasSuffix(k, ".cfg") || strings.HasSuffix(k, ".xml")) {
+	if e != nil || !st.Mode().IsRegular() || !isSupportedConfigExt(k) {
 		return "", fault("invalid", "目标文件格式不支持")
 	}
 	return p, nil
 }
-func (d device) resources() (any, error) {
+
+func (d device) resourcePath(k string) (string, error) {
+	return d.resolveOverlayPath(k, false)
+}
+
+func (d device) resources(filter string) (any, error) {
 	out := []object{}
 	m := d.read("/proc/self/mountinfo")
+	needle := strings.ToLower(strings.TrimSpace(filter))
 	for _, domain := range overlayRoots {
 		root := d.path(domain)
 		if _, e := os.Stat(root); os.IsNotExist(e) {
@@ -63,22 +83,32 @@ func (d device) resources() (any, error) {
 		}
 		err := filepath.WalkDir(root, func(p string, i fs.DirEntry, e error) error {
 			if e != nil {
-				return e
+				return nil
 			}
 			if !i.Type().IsRegular() {
 				return nil
 			}
 			rel, e := filepath.Rel(root, p)
 			if e != nil {
-				return e
+				return nil
 			}
 			k := domain + "/" + filepath.ToSlash(rel)
+			if needle != "" && !strings.Contains(strings.ToLower(k), needle) {
+				return nil
+			}
 			if _, e = d.resourcePath(k); e != nil {
 				return nil
 			}
 			_, e = os.Stat(d.overlayPath(k))
 			id := digestBytes([]byte(k))
-			out = append(out, object{"key": k, "staged": e == nil, "mounted": m != nil && strings.Contains(*m, " "+k+" "), "quarantinedDigest": d.read(stateDir + "/boot/res-" + id + ".quarantine"), "consumerVerified": false})
+			out = append(out, object{
+				"key":               k,
+				"id":                id,
+				"staged":            e == nil,
+				"mounted":           m != nil && strings.Contains(*m, " "+k+" "),
+				"quarantinedDigest": d.read(stateDir + "/boot/res-" + id + ".quarantine"),
+				"consumerVerified":  false,
+			})
 			return nil
 		})
 		if err != nil {
@@ -87,9 +117,98 @@ func (d device) resources() (any, error) {
 	}
 	return out, nil
 }
+
+func (d device) readResource(q request) (any, error) {
+	p, e := d.resolveOverlayPath(q.Key, true)
+	if e != nil {
+		return nil, e
+	}
+	mode := q.Name
+	if mode == "" {
+		mode = "active"
+	}
+	id := digestBytes([]byte(q.Key))
+	mounts := d.read("/proc/self/mountinfo")
+	mounted := mounts != nil && strings.Contains(*mounts, " "+q.Key+" ")
+	var raw []byte
+	staged := false
+	var quarantined *string
+
+	switch q.Key {
+	case target:
+		_, se := os.Stat(d.path(stateDir + "/boot/thermal.xml"))
+		staged = se == nil
+		quarantined = d.read(stateDir + "/boot/thermal.quarantine")
+		if mode == "staged" {
+			s, err := readBytes(d.path(stateDir+"/boot/thermal.xml"), 1024*1024)
+			if err != nil {
+				return nil, err
+			}
+			raw = []byte(s)
+		}
+	case "/odm/etc/charge.cfg":
+		_, se := os.Stat(d.path(stateDir + "/boot/charge.cfg"))
+		staged = se == nil
+		quarantined = d.read(stateDir + "/boot/cfg.quarantine")
+		if mode == "staged" {
+			s, err := readBytes(d.path(stateDir+"/boot/charge.cfg"), 1024*1024)
+			if err != nil {
+				return nil, err
+			}
+			raw = []byte(s)
+		}
+	default:
+		_, se := os.Stat(d.overlayPath(q.Key))
+		staged = se == nil
+		quarantined = d.read(stateDir + "/boot/res-" + id + ".quarantine")
+		if mode == "staged" {
+			b, err := os.ReadFile(d.overlayPath(q.Key))
+			if err != nil {
+				return nil, err
+			}
+			var o overlay
+			if json.Unmarshal(b, &o) != nil {
+				return nil, fault("conflict", "暂存记录损坏")
+			}
+			dec, err := base64.StdEncoding.DecodeString(o.Data)
+			if err != nil {
+				return nil, fault("conflict", "暂存内容损坏")
+			}
+			raw = dec
+		}
+	}
+
+	if mode == "active" {
+		s, err := readBytes(p, 1024*1024)
+		if err != nil {
+			return nil, err
+		}
+		raw = []byte(s)
+	} else if mode != "staged" {
+		return nil, fault("invalid", "name 仅支持 active 或 staged")
+	}
+
+	res := object{
+		"key":               q.Key,
+		"id":                id,
+		"mode":              mode,
+		"size":              len(raw),
+		"sha256":            digestBytes(raw),
+		"mounted":           mounted,
+		"staged":            staged,
+		"quarantinedDigest": quarantined,
+		"base64":            base64.StdEncoding.EncodeToString(raw),
+	}
+	if utf8.Valid(raw) {
+		res["text"] = string(raw)
+	}
+	return res, nil
+}
+
 func (d device) overlayPath(k string) string {
 	return d.path(stateDir + "/boot/resources/" + digestBytes([]byte(k)) + ".json")
 }
+
 func (d device) decodeResource(path, data, invalidMessage string) ([]byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(data)
 	if err != nil || len(raw) == 0 || len(raw) > 524288 {
@@ -139,6 +258,7 @@ func (d device) resource(cmd string, q request) (any, error) {
 	}
 	return object{"activation": "next_boot", "consumerVerified": false}, atomicFile(d.overlayPath(q.Key), data)
 }
+
 func (d device) prepareResource(id string) error {
 	if !resourceID.MatchString(id) {
 		return fault("invalid", "资源 ID 不合法")

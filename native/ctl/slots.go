@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"encoding/xml"
 	"errors"
-	"unicode/utf8"
-
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
 )
 
 const originalXML = "ad3ae0caa06c28267d3c3f711dd7835300616d92050de98cc3e364efe995d0dd"
@@ -53,6 +54,7 @@ func (d device) validateXML(input []byte) error {
 	}
 	return nil
 }
+
 func (d device) driverMode(mode string) error {
 	if mode == "custom" {
 		if e := d.stageCustom(); e != nil {
@@ -60,7 +62,12 @@ func (d device) driverMode(mode string) error {
 		}
 	}
 	if mode != "stock" && mode != "led" && mode != "custom" {
-		return fault("invalid", "driver_mode")
+		return fault("invalid", "driver_mode 仅支持 stock / led / custom")
+	}
+	if mode == "led" {
+		if _, err := os.Stat(d.path("/metadata/plr_charge.led.erofs")); err != nil {
+			return fault("unavailable", "当前设备未同步内置 .705 LED 驱动镜像")
+		}
 	}
 	path := d.path(stateDir + "/boot/driver_mode")
 	previous, e := os.ReadFile(path)
@@ -84,6 +91,7 @@ func (d device) driverMode(mode string) error {
 	}
 	return nil
 }
+
 func (d device) syncMode() error {
 	mode := d.read(stateDir + "/boot/driver_mode")
 	if mode != nil {
@@ -97,6 +105,65 @@ func (d device) syncMode() error {
 		}
 	}
 	return removeIfPresent(d.path(modeMirror))
+}
+
+func (d device) clearQuarantine(targetName string) (any, error) {
+	cleared := []string{}
+	clearFile := func(rel, label string) error {
+		p := d.path(rel)
+		if _, err := os.Stat(p); err == nil {
+			if err := removeIfPresent(p); err != nil {
+				return err
+			}
+			cleared = append(cleared, label)
+		}
+		return nil
+	}
+
+	switch {
+	case targetName == "" || targetName == "all":
+		for _, item := range []struct{ path, name string }{
+			{stateDir + "/boot/thermal.quarantine", "thermal"},
+			{stateDir + "/boot/thermal.pending", "thermal.pending"},
+			{stateDir + "/boot/cfg.quarantine", "cfg"},
+			{stateDir + "/boot/cfg.pending", "cfg.pending"},
+			{"/metadata/plr_charge.custom.quarantine", "custom"},
+			{"/metadata/plr_charge.custom.pending", "custom.pending"},
+		} {
+			if err := clearFile(item.path, item.name); err != nil {
+				return nil, err
+			}
+		}
+		entries, _ := os.ReadDir(d.path(stateDir + "/boot"))
+		for _, ent := range entries {
+			n := ent.Name()
+			if strings.HasPrefix(n, "res-") && (strings.HasSuffix(n, ".quarantine") || strings.HasSuffix(n, ".pending")) {
+				if err := removeIfPresent(filepath.Join(d.path(stateDir+"/boot"), n)); err != nil {
+					return nil, err
+				}
+				cleared = append(cleared, n)
+			}
+		}
+	case targetName == "thermal":
+		_ = clearFile(stateDir+"/boot/thermal.quarantine", "thermal")
+		_ = clearFile(stateDir+"/boot/thermal.pending", "thermal.pending")
+	case targetName == "cfg":
+		_ = clearFile(stateDir+"/boot/cfg.quarantine", "cfg")
+		_ = clearFile(stateDir+"/boot/cfg.pending", "cfg.pending")
+	case targetName == "custom":
+		_ = clearFile("/metadata/plr_charge.custom.quarantine", "custom")
+		_ = clearFile("/metadata/plr_charge.custom.pending", "custom.pending")
+	case strings.HasPrefix(targetName, "res-"):
+		id := strings.TrimPrefix(targetName, "res-")
+		if !resourceID.MatchString(id) {
+			return nil, fault("invalid", "资源隔离名无效")
+		}
+		_ = clearFile(stateDir+"/boot/res-"+id+".quarantine", targetName)
+		_ = clearFile(stateDir+"/boot/res-"+id+".pending", targetName+".pending")
+	default:
+		return nil, fault("invalid", "未知隔离槽位")
+	}
+	return object{"cleared": cleared}, nil
 }
 
 func removeIfPresent(p string) error {

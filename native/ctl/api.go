@@ -15,10 +15,12 @@ type failure struct{ code, msg string }
 
 func (e failure) Error() string    { return e.msg }
 func fault(code, msg string) error { return failure{code, msg} }
+
 func smallRead(p string, limit int64) (string, error) {
 	s, e := readBytes(p, limit)
 	return strings.TrimSpace(s), e
 }
+
 func readBytes(p string, limit int64) (string, error) {
 	f, e := os.Open(p)
 	if e != nil {
@@ -35,42 +37,64 @@ func readBytes(p string, limit int64) (string, error) {
 	return string(b), nil
 }
 
-var commands = strings.Fields("read_dt getprop dmesg_charge resources stage_resource clear_resource capabilities snapshot list_dir read_thermal read_batch inspect votable_detail journal force release release_all restore_all write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile stage_thermal clear_thermal stage_driver vote")
-var writes = strings.Fields("stage_resource clear_resource stage_cfg clear_cfg write_raw batch write vote force release release_all restore_all save_profile delete_profile stage_thermal clear_thermal stage_driver")
+var commands = strings.Fields(
+	"read_dt getprop setprop dumpsys log dmesg_charge votables resources read_resource " +
+		"stage_resource clear_resource capabilities snapshot list_dir read_thermal read_batch inspect " +
+		"votable_detail journal clear_journal clear_quarantine force release release_all restore_all " +
+		"write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile " +
+		"stage_thermal clear_thermal stage_driver stage_driver_file vote",
+)
+
+var writes = strings.Fields(
+	"setprop stage_resource clear_resource stage_cfg clear_cfg write_raw batch write vote " +
+		"force release release_all restore_all clear_journal clear_quarantine " +
+		"save_profile delete_profile stage_thermal clear_thermal stage_driver stage_driver_file",
+)
 
 type request struct {
-	Opaque bool      `json:"opaque"`
-	Ops    []request `json:"ops"`
-	Op     string    `json:"op"`
-	Key    string    `json:"key"`
-	Keys   []string  `json:"keys"`
-	Group  string    `json:"group"`
-	Name   string    `json:"name"`
-	Value  string    `json:"value"`
+	Opaque     bool      `json:"opaque"`
+	Track      *bool     `json:"track"`
+	ForceWrite bool      `json:"forceWrite"`
+	NoVerify   bool      `json:"noVerify"`
+	Detail     bool      `json:"detail"`
+	Activate   bool      `json:"activate"`
+	Ops        []request `json:"ops"`
+	Op         string    `json:"op"`
+	Key        string    `json:"key"`
+	Keys       []string  `json:"keys"`
+	Group      string    `json:"group"`
+	Name       string    `json:"name"`
+	Value      string    `json:"value"`
+	Path       string    `json:"path"`
+	Filter     string    `json:"filter"`
+	Source     string    `json:"source"`
+	Service    string    `json:"service"`
+	Args       []string  `json:"args"`
+	Lines      int       `json:"lines"`
+	MaxBytes   int       `json:"maxBytes"`
 }
 
 var profileName = regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
 
 func (d device) api(cmd string, q request) (any, error) {
 	q.Key = canonical(q.Key)
-	if member(writes, cmd) {
-		if _, _, matched := d.identity(); !matched {
-			return nil, fault("unavailable", "固件或机型不匹配")
-		}
-	}
 	switch cmd {
-	case "getprop", "dmesg_charge", "read_dt":
+	case "getprop", "setprop", "dumpsys", "log", "dmesg_charge", "read_dt":
 		return d.diagnostic(cmd, q)
 	case "capabilities":
 		return d.capabilities(), nil
 	case "snapshot":
 		return d.snapshot(), nil
+	case "votables":
+		return d.votables(q.Keys, q.Detail)
 	case "resources":
-		return d.resources()
+		return d.resources(q.Filter)
+	case "read_resource":
+		return d.readResource(q)
 	case "stage_resource", "clear_resource":
 		return d.resource(cmd, q)
 	case "list_dir":
-		return d.listDir(q.Key)
+		return d.listDir(q.Key, q.Filter)
 	case "inspect":
 		return d.describe(q.Key)
 	case "read_thermal":
@@ -82,26 +106,9 @@ func (d device) api(cmd string, q request) (any, error) {
 		}
 		return readBytes(d.path(target), 524288)
 	case "batch":
-		return d.batch(q.Ops)
+		return d.batch(q)
 	case "read_batch":
-		if len(q.Keys) == 0 || len(q.Keys) > 128 {
-			return nil, fault("invalid", "批次长度须为 1..128")
-		}
-
-		m := object{}
-		for _, k := range q.Keys {
-			if r, e := d.describe(k); e != nil || r["read"] != true || r["directory"] == true {
-				m[k] = object{"code": "unavailable"}
-				continue
-			}
-			s, e := d.value(k)
-			if e != nil {
-				m[k] = object{"code": "io", "error": e.Error()}
-			} else {
-				m[k] = object{"value": s}
-			}
-		}
-		return m, nil
+		return d.readBatch(q.Keys)
 	case "votable_detail":
 		names, e := d.groups()
 		if e != nil {
@@ -113,12 +120,16 @@ func (d device) api(cmd string, q request) (any, error) {
 		return d.group(q.Group, true), nil
 	case "journal":
 		return d.book()
+	case "clear_journal":
+		return d.clearJournal(q.Key)
+	case "clear_quarantine":
+		return d.clearQuarantine(q.Name)
 	case "restore_all":
-		return d.restore()
+		return d.restore(q.ForceWrite)
 	case "release_all":
-		return d.releaseAll()
+		return d.releaseAll(defaultWriteOpts(q))
 	case "force", "release":
-		return d.forceChange(q.Group, q.Value, cmd == "release")
+		return d.forceChange(q.Group, q.Value, cmd == "release", defaultWriteOpts(q))
 	case "write", "write_raw":
 		return d.writeRaw(q)
 	case "stage_cfg", "clear_cfg":
@@ -149,6 +160,8 @@ func (d device) api(cmd string, q request) (any, error) {
 		return "next_boot", removeIfPresent(d.path(stateDir + "/boot/thermal.xml"))
 	case "stage_driver":
 		return "next_preinit", d.driverMode(q.Value)
+	case "stage_driver_file":
+		return d.stageDriverFile(q)
 	case "profiles":
 		list, e := os.ReadDir(d.path(stateDir + "/profiles"))
 		if e != nil && !errors.Is(e, os.ErrNotExist) {
@@ -171,10 +184,10 @@ func (d device) api(cmd string, q request) (any, error) {
 			return "deleted", removeIfPresent(p)
 		}
 		if cmd == "get_profile" {
-			return smallRead(p, 256*1024)
+			return smallRead(p, 512*1024)
 		}
-		if len(q.Value) > 256*1024 || !json.Valid([]byte(q.Value)) {
-			return nil, fault("invalid", "预设须为有效 JSON，最大 256 KiB")
+		if len(q.Value) > 512*1024 || !json.Valid([]byte(q.Value)) {
+			return nil, fault("invalid", "预设须为有效 JSON，最大 512 KiB")
 		}
 		return "saved", atomicFile(p, []byte(q.Value))
 	case "vote":
@@ -188,11 +201,29 @@ func (d device) api(cmd string, q request) (any, error) {
 		if !integer(q.Value, 0, 1) {
 			return nil, fault("invalid", "buck 仅支持 0 或 1")
 		}
-		return d.mutate(plcVote, q.Value)
+		return d.mutateWithOpts(plcVote, q.Value, defaultWriteOpts(q))
 	default:
 		return nil, fault("invalid", "未知命令")
 	}
 }
+
+func decodeRequest(b []byte) (request, error) {
+	var q request
+	trimmed := strings.TrimSpace(string(b))
+	if len(trimmed) == 0 {
+		return q, nil
+	}
+	if trimmed[0] != '{' || !json.Valid(b) {
+		return q, fault("invalid", "需要单个 JSON 对象")
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&q); err != nil {
+		return q, fault("invalid", err.Error())
+	}
+	return q, nil
+}
+
 func execute() (any, error) {
 	if len(os.Args) != 2 {
 		return nil, fault("invalid", "需要一个命令参数")
@@ -203,10 +234,8 @@ func execute() (any, error) {
 	}
 	d := device{"/", filepath.Dir(filepath.Dir(exe)), run}
 	cmd := os.Args[1]
-	if cmd == "boot_prepare" || cmd == "boot_sync_mode" || cmd == "boot_resource" {
-		if _, _, matched := d.identity(); !matched {
-			return nil, fault("unavailable", "机型或固件不匹配")
-		}
+	if cmd == "serve" {
+		return nil, d.serve(os.Stdin, os.Stdout)
 	}
 	if cmd == "boot_resource" {
 		return nil, d.prepareResource(os.Getenv("PLR_RESOURCE_ID"))
@@ -224,27 +253,38 @@ func execute() (any, error) {
 	if cmd == "boot_sync_mode" {
 		return nil, d.syncMode()
 	}
-	b, e := io.ReadAll(io.LimitReader(os.Stdin, 2*1024*1024+1))
+	limit := int64(2 * 1024 * 1024)
+	if cmd == "stage_driver_file" {
+		limit = 48 * 1024 * 1024
+	}
+	b, e := io.ReadAll(io.LimitReader(os.Stdin, limit+1))
 	if e != nil {
 		return nil, e
 	}
-	if len(b) > 2*1024*1024 {
-		return nil, fault("invalid", "输入超过 2 MiB")
+	if int64(len(b)) > limit {
+		return nil, fault("invalid", "输入超过大小限制")
 	}
-	var q request
-	if len(strings.TrimSpace(string(b))) != 0 {
-		dec := json.NewDecoder(strings.NewReader(string(b)))
-		dec.DisallowUnknownFields()
-		if strings.TrimSpace(string(b))[0] != '{' || !json.Valid(b) {
-			return nil, fault("invalid", "需要单个 JSON 对象")
-		}
-		if e = dec.Decode(&q); e != nil {
-			return nil, fault("invalid", e.Error())
-		}
+	q, e := decodeRequest(b)
+	if e != nil {
+		return nil, e
 	}
 	return d.api(cmd, q)
 }
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "serve" {
+		exe, e := os.Executable()
+		if e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		d := device{"/", filepath.Dir(filepath.Dir(exe)), run}
+		if e = d.serve(os.Stdin, os.Stdout); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		return
+	}
 	v, e := execute()
 	if e != nil {
 		code := "io"
@@ -252,7 +292,7 @@ func main() {
 		if errors.As(e, &f) {
 			code = f.code
 		}
-		json.NewEncoder(os.Stdout).Encode(object{"ok": false, "code": code, "error": e.Error()})
+		_ = json.NewEncoder(os.Stdout).Encode(object{"ok": false, "code": code, "error": e.Error()})
 		os.Exit(1)
 	}
 	if e = json.NewEncoder(os.Stdout).Encode(object{"ok": true, "data": v}); e != nil {

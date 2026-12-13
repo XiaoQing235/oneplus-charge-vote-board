@@ -1,11 +1,10 @@
-// One invocation produces one JSON response. No service or polling loop.
+// Hardware gateway binary. Supports both one-shot JSON invocation and persistent NDJSON "serve" mode.
 package main
 
 import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
-
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,6 +17,7 @@ import (
 
 type object = map[string]any
 
+const gatewayVersion = "1.0.0"
 const votesDir = "/proc/oplus-votable"
 const class = "/sys/class/oplus_chg/"
 const supply = "/sys/class/power_supply/"
@@ -38,7 +38,7 @@ type device struct {
 }
 
 func run(name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	b, e := exec.CommandContext(ctx, "/system/bin/"+name, args...).CombinedOutput()
 	if e != nil {
@@ -46,9 +46,11 @@ func run(name string, args ...string) (string, error) {
 	}
 	return strings.TrimSpace(string(b)), nil
 }
+
 func (d device) path(p string) string {
 	return filepath.Join(d.base, filepath.FromSlash(strings.TrimPrefix(p, "/")))
 }
+
 func (d device) read(p string) *string {
 	b, e := os.ReadFile(d.path(p))
 	if e != nil {
@@ -57,6 +59,7 @@ func (d device) read(p string) *string {
 	s := strings.TrimSpace(string(b))
 	return &s
 }
+
 func numeric(s *string) *int {
 	if s == nil {
 		return nil
@@ -67,7 +70,9 @@ func numeric(s *string) *int {
 	}
 	return &n
 }
+
 func (d device) number(p string) *int { return numeric(d.read(p)) }
+
 func (d device) groups() ([]string, error) {
 	es, e := os.ReadDir(d.path(votesDir))
 	if e != nil {
@@ -81,6 +86,7 @@ func (d device) groups() ([]string, error) {
 	}
 	return names, nil
 }
+
 func member(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
@@ -89,6 +95,7 @@ func member(list []string, s string) bool {
 	}
 	return false
 }
+
 func (d device) group(g string, detail bool) object {
 	p := votesDir + "/" + g + "/"
 	s := d.read(p + "status")
@@ -99,12 +106,43 @@ func (d device) group(g string, detail bool) object {
 			eff = object{"client": m[1], "type": m[2], "value": v}
 		}
 	}
-	o := object{"effective": eff, "force_active": d.number(p + "force_active"), "force_val": d.number(p + "force_val")}
+	o := object{
+		"effective":    eff,
+		"force_active": d.number(p + "force_active"),
+		"force_val":    d.number(p + "force_val"),
+		"can_vote":     d.canWrite(p+"vote") || (g == "PLC_FORCE_BUCK" && d.canWrite(class+"common/plc")),
+	}
 	if detail {
 		o["status"] = s
 	}
 	return o
 }
+
+func (d device) votables(subset []string, detail bool) (any, error) {
+	names, err := d.groups()
+	if err != nil {
+		return nil, err
+	}
+	if len(subset) > 0 {
+		allowed := map[string]bool{}
+		for _, n := range names {
+			allowed[n] = true
+		}
+		filtered := make([]string, 0, len(subset))
+		for _, s := range subset {
+			if allowed[s] {
+				filtered = append(filtered, s)
+			}
+		}
+		names = filtered
+	}
+	out := object{}
+	for _, g := range names {
+		out[g] = d.group(g, detail)
+	}
+	return out, nil
+}
+
 func (d device) identity() (model, build string, matched bool) {
 	model, _ = d.run("getprop", "ro.product.model")
 	build, _ = d.run("getprop", "ro.build.display.id")
@@ -118,6 +156,8 @@ func capture(r *regexp.Regexp, s string) *string {
 	}
 	return &m[1]
 }
+
+// snapshot retains full v2/v3 compatibility while optimizing settings reads into a single subprocess.
 func (d device) snapshot() object {
 	start := time.Now()
 	b := object{}
@@ -180,14 +220,47 @@ func (d device) snapshot() object {
 	}
 	policy, _ := d.value("dump:thermal")
 	conf := object{}
-	for _, k := range settingsKeys {
-		value, err := d.readSetting(k)
-		if err != nil || value == "null" || value == "" {
-			conf[k] = nil
-		} else {
-			conf[k] = value
+	if sysMap, err := d.listSettingsMap("system"); err == nil && len(sysMap) > 0 {
+		for _, k := range settingsKeys {
+			if value, ok := sysMap[k]; ok && value != "null" && value != "" {
+				conf[k] = value
+			} else {
+				conf[k] = nil
+			}
+		}
+	} else {
+		for _, k := range settingsKeys {
+			value, err := d.readSetting(k)
+			if err != nil || value == "null" || value == "" {
+				conf[k] = nil
+			} else {
+				conf[k] = value
+			}
 		}
 	}
 	slots := d.slotStatus(mounts)
-	return object{"slots": slots, "ok": true, "time": start.UnixMilli(), "duration_ms": time.Since(start).Milliseconds(), "battery": b, "usb": u, "control": control, "settings": conf, "groups": groups, "forced": forced, "groups_readable": groupErr == nil, "shell_mC": d.number("/proc/shell-temp"), "driver_id": id, "xml_hash": hash, "active_preset": active, "staged_thermal": slots["thermalStaged"], "readonly_bind": readonly, "policy": object{"category": capture(categoryRE, policy), "gear": numeric(capture(gearRE, policy)), "charge": numeric(capture(chargeRE, policy))}}
+	return object{
+		"slots":           slots,
+		"ok":              true,
+		"time":            start.UnixMilli(),
+		"duration_ms":     time.Since(start).Milliseconds(),
+		"battery":         b,
+		"usb":             u,
+		"control":         control,
+		"settings":        conf,
+		"groups":          groups,
+		"forced":          forced,
+		"groups_readable": groupErr == nil,
+		"shell_mC":        d.number("/proc/shell-temp"),
+		"driver_id":       id,
+		"xml_hash":        hash,
+		"active_preset":   active,
+		"staged_thermal":  slots["thermalStaged"],
+		"readonly_bind":   readonly,
+		"policy": object{
+			"category": capture(categoryRE, policy),
+			"gear":     numeric(capture(gearRE, policy)),
+			"charge":   numeric(capture(chargeRE, policy)),
+		},
+	}
 }

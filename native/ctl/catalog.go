@@ -2,32 +2,19 @@ package main
 
 import (
 	"path/filepath"
-
 	"strings"
 )
 
-type rule struct {
-	Format string `json:"format"`
-	Min    int    `json:"min"`
-	Max    int    `json:"max"`
-	Note   string `json:"note"`
+// Legacy dumpsys aliases retained for v2/v3 compatibility.
+// Protocol v4 clients can also invoke the generic "dumpsys" command directly.
+var dumpArgs = map[string][]string{
+	"dump:power":          {"power"},
+	"dump:thermalservice": {"thermalservice"},
+	"dump:thermal_config": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getThermalConfig"},
+	"dump:thermal":        {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getCurThermalPolicy"},
+	"dump:battery":        {"battery"},
+	"dump:temperature":    {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getThermalStatus"},
 }
-
-var forceRules = map[string]rule{
-	"FV_MAX":         {"int", 4080, 4130, "mV；仅允许降低当前有效值"},
-	"FV_MIN":         {"int", 4080, 4130, "mV；仅允许降低当前有效值"},
-	"PLC_FORCE_BUCK": {"int", 1, 1, "保持 buck 请求，释放以恢复仲裁"},
-	"UFCS_CURR":      {"int", 1, 9100, "mA"}, "PPS_CURR": {"int", 1, 5000, "mA"}, "VOOC_CURR": {"int", 1, 9500, "mA"},
-	"WIRED_FCC": {"int", 1, 4400, "mA；保守网关界限"}, "WIRED_ICL": {"int", 1, 3000, "mA；保守网关界限"}, "COOL_DOWN": {"int", 0, 27, "档位"},
-}
-
-func init() {
-	for _, g := range strings.Fields("CHG_DISABLE CHG_SUSPEND WIRED_CHARGE_SUSPEND WIRED_CHARGING_DISABLE UFCS_DISABLE PPS_DISABLE VOOC_DISABLE PD_BOOST_DISABLE SC8547D_DISABLE:0 SC8547D_DISABLE:1") {
-		forceRules[g] = rule{"int", 1, 1, "仅提交禁止/暂停请求"}
-	}
-}
-
-var dumpArgs = map[string][]string{"dump:power": {"power"}, "dump:thermalservice": {"thermalservice"}, "dump:thermal_config": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getThermalConfig"}, "dump:thermal": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getCurThermalPolicy"}, "dump:battery": {"battery"}, "dump:temperature": {"activity", "service", "com.oplus.battery/.OplusBatteryService", "getThermalStatus"}}
 
 func (d device) value(k string) (string, error) {
 	if strings.HasPrefix(k, "setting:") {
@@ -40,33 +27,40 @@ func (d device) value(k string) (string, error) {
 		}
 		return v, nil
 	}
+	if p, ok := strings.CutPrefix(k, "prop:"); ok {
+		if !propName.MatchString(p) {
+			return "", fault("invalid", "属性名无效")
+		}
+		return d.run("getprop", p)
+	}
 	if a, ok := dumpArgs[k]; ok {
 		return d.run("dumpsys", a...)
 	}
-	// Sysfs class directories legitimately link into /sys/devices. A leaf must stay inside that device directory.
-	path := d.path(k)
-	dir, e := filepath.EvalSymlinks(filepath.Dir(path))
+	resolved, st, e := d.resolve(k)
 	if e != nil {
 		return "", e
 	}
-	full, e := filepath.EvalSymlinks(path)
-	if e != nil {
-		return "", e
+	if st.IsDir() {
+		return "", fault("invalid", "目标是目录")
 	}
-	if full != filepath.Join(dir, filepath.Base(path)) {
-		return "", fault("invalid", "叶子重定向")
-	}
-	if strings.HasPrefix(k, "/sys/") {
-		root, e := filepath.EvalSymlinks(d.path("/sys"))
-		if e != nil {
-			return "", e
+	// Ensure resolved leaf file stays within its allowed open root.
+	for _, root := range openRoots {
+		if strings.HasPrefix(k, root+"/") {
+			rootReal, err := filepath.EvalSymlinks(d.path(root))
+			if err != nil {
+				rootReal = d.path(root)
+			}
+			full, err := filepath.EvalSymlinks(resolved)
+			if err != nil {
+				return "", err
+			}
+			if !insideBase(rootReal, full) {
+				return "", fault("invalid", "路径越出设备域")
+			}
+			return smallRead(full, 65536)
 		}
-		rel, e := filepath.Rel(root, dir)
-		if e != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return "", fault("invalid", "越过 sysfs")
-		}
 	}
-	return smallRead(full, 65536)
+	return "", fault("invalid", "路径越出设备域")
 }
 
 func (d device) capabilities() object {
@@ -75,12 +69,34 @@ func (d device) capabilities() object {
 	for _, g := range groups {
 		_, _, val := d.resolve(votesDir + "/" + g + "/force_val")
 		_, _, active := d.resolve(votesDir + "/" + g + "/force_active")
-		r := object{"force": val == nil && active == nil, "release": val == nil && active == nil, "vote": d.canWrite(votesDir+"/"+g+"/vote") || g == "PLC_FORCE_BUCK" && d.canWrite(class+"common/plc")}
-		if hint, ok := forceRules[g]; ok {
-			r["suggested"] = hint
+		gs[g] = object{
+			"force":   val == nil && active == nil,
+			"release": val == nil && active == nil,
+			"vote":    d.canWrite(votesDir+"/"+g+"/vote") || g == "PLC_FORCE_BUCK" && d.canWrite(class+"common/plc"),
 		}
-		gs[g] = r
 	}
 	m, f, matched := d.identity()
-	return object{"gatewayVersion": "0.9.0", "protocolVersion": 3, "compatibleProtocols": []int{2, 3}, "matched": matched, "model": m, "firmware": f, "domains": domains, "groups": gs, "commands": commands, "slots": object{"thermal.xml": "next_boot", "driver_mode": "next_preinit", "charge.cfg": "experimental_mount_only", "resources": "odm_vendor_product_xml_cfg_conf", "driverModes": []string{"stock", "led", "custom"}}}
+	kernel := d.read("/proc/version")
+	return object{
+		"gatewayVersion":      gatewayVersion,
+		"protocolVersion":     4,
+		"compatibleProtocols": []int{2, 3, 4},
+		"matched":             matched,
+		"model":               m,
+		"firmware":            f,
+		"kernel":              kernel,
+		"domains":             domains,
+		"openRoots":           openRoots,
+		"overlayRoots":        overlayRoots,
+		"groups":              gs,
+		"commands":            commands,
+		"persistentServe":     true,
+		"slots": object{
+			"thermal.xml": "next_boot",
+			"driver_mode": "next_preinit",
+			"charge.cfg":  "experimental_mount_only",
+			"resources":   "etc_xml_cfg_conf_json_txt",
+			"driverModes": []string{"stock", "led", "custom"},
+		},
+	}
 }
