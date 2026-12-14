@@ -1,9 +1,9 @@
 package dev.chargeboard.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Equalizer
@@ -43,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +54,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.HardwareRepo
@@ -59,13 +61,123 @@ import dev.chargeboard.gateway.PinnedControl
 import dev.chargeboard.gateway.VotableInfo
 import dev.chargeboard.gateway.jsonObj
 import dev.chargeboard.ui.components.CompactSliderControl
-import dev.chargeboard.ui.components.MetricTile
+import dev.chargeboard.gateway.TelemetrySnapshot
 import dev.chargeboard.ui.components.PowerTrendChart
 import dev.chargeboard.ui.components.StatusPill
 import dev.chargeboard.ui.components.TonalCard
 import dev.chargeboard.ui.components.VotableDetailSheet
 import dev.chargeboard.ui.components.fmtW
 import dev.chargeboard.ui.theme.LocalSemanticColors
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChargingOverview(snap: TelemetrySnapshot) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalSemanticColors.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val status = when (snap.batteryStatus?.lowercase()) {
+        "charging" -> "充电中"
+        "discharging" -> "放电中"
+        "not charging" -> "未充电"
+        "full" -> "已充满"
+        "unknown", null -> "状态未知"
+        else -> snap.batteryStatus.orEmpty()
+    }
+    TonalCard {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Bolt, null, tint = colors.primary)
+                Text(status, style = MaterialTheme.typography.titleMedium)
+            }
+            StatusPill(
+                text = snap.activeProtocolLabel,
+                containerColor = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer,
+                dotColor = if (snap.usbOnline) semantic.ok else null,
+            )
+        }
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column {
+                Text("电池净功率", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text(fmtW(snap.netWatts), style = MaterialTheme.typography.displaySmall, color = colors.primary)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("剩余电量", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                Text(snap.capacity?.let { "$it%" } ?: "—", style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+        snap.capacity?.let { soc ->
+            LinearProgressIndicator(
+                progress = { (soc / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                strokeCap = StrokeCap.Round,
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val count = when {
+                maxWidth >= 336.dp * LocalDensity.current.fontScale -> 4
+                maxWidth >= 162.dp * LocalDensity.current.fontScale -> 2
+                else -> 1
+            }
+            val readings = listOf(
+                "电池" to (snap.batteryTempC?.let { "%.1f℃".format(it) } ?: "—"),
+                "机身" to (snap.shellTempC?.let { "%.1f℃".format(it) } ?: "—"),
+                "适配器" to (snap.adapterWattsLabel ?: "—"),
+                "USB 输入" to fmtW(snap.usbWatts),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                readings.chunked(count).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { (label, value) ->
+                            Column(Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                                val hot = label == "机身" && (snap.shellTempC ?: 0.0) >= 40
+                                Text(value, style = MaterialTheme.typography.titleSmall, color = if (hot) semantic.temp else colors.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (snap.usbReadingInconsistent) {
+            Text("USB 电流上报为零，与电池净充入不符，输入功率暂不可用。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("电气与热控明细", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (expanded) "收起" else "展开")
+        }
+        if (expanded) {
+            Reading("电池电压 / 电流", listOf(snap.batteryVolts?.let { "%.3f V".format(it) }, snap.batteryAmps?.let { "%.2f A".format(it) }).joinToString("  ·  ") { it ?: "—" })
+            Reading("USB 电压 / 电流", listOf(snap.usbVolts?.let { "%.2f V".format(it) }, snap.usbAmps?.let { "%.2f A".format(it) }).joinToString("  ·  ") { it ?: "—" })
+            if (snap.efficiencyPct.isFinite()) Reading("净功率 / 输入", "%.0f%%".format(snap.efficiencyPct))
+            Reading("USB 类型", snap.selectedUsbType ?: "未识别")
+            Reading("协议上报码", snap.protocolType ?: "—")
+            Reading("热控场景", snap.policyCategory ?: "—")
+            Reading("场景档 / 策略档", "G${snap.policyGear ?: "—"}  ·  ${snap.policyCharge ?: "—"}")
+            Reading("CoolDown", snap.coolDown?.toString() ?: "—")
+        }
+    }
+}
+
+@Composable
+private fun Reading(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,10 +221,10 @@ fun DashboardScreen(
                     null,
                 )
                 snap.forced.isNotEmpty() -> BannerSpec(
-                    "存在 ${snap.forced.size} 项外部强制：${snap.forced.keys.take(3).joinToString(" / ")}",
-                    semantic.dangerContainer,
-                    semantic.onDangerContainer,
-                    "一键释放",
+                    "已强制 ${snap.forced.size} 组 · ${snap.forced.keys.joinToString(" / ")}",
+                    semantic.warnContainer,
+                    semantic.onWarnContainer,
+                    "全部释放",
                 ) { vm.callOp("释放全部强制", "release_all", jsonObj("forceWrite" to true), "将释放全部投票组的外部强制值，交还原厂仲裁。") }
                 snap.isThermalThrottled -> BannerSpec(
                     "温控限流生效中 · CoolDown ${snap.coolDown} 档",
@@ -135,7 +247,7 @@ fun DashboardScreen(
                     "立即采样",
                 ) { vm.sampleNow(true) }
                 else -> BannerSpec(
-                    "原厂正常仲裁 · ${snap.activeProtocolLabel} · 耗时 ${snap.durationMs} ms",
+                    "原厂仲裁 · 采样耗时 ${snap.durationMs} ms",
                     semantic.okContainer,
                     semantic.onOkContainer,
                     null,
@@ -178,95 +290,14 @@ fun DashboardScreen(
             }
         }
 
-        // 2. Hero Bento Power + Telemetry Grid
-        item {
-            TonalCard(
-                title = "实时充电总览",
-                subtitle = snap.batteryStatus?.let { "状态 $it" } ?: "电池与母线电参",
-                icon = Icons.Rounded.Bolt,
-                trailing = {
-                    StatusPill(
-                        text = snap.activeProtocolLabel,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        dotColor = if (snap.usbOnline) semantic.ok else MaterialTheme.colorScheme.outline,
-                    )
-                },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column {
-                        Text(
-                            text = fmtW(snap.netWatts),
-                            style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        val effText = if (snap.efficiencyPct.isFinite()) "转化 %.0f%%".format(snap.efficiencyPct) else "净充入功率"
-                        val adapterInfo = snap.adapterWattsLabel?.let { " · 适配器 $it" }.orEmpty()
-                        Text(
-                            text = "USB 输入 ${fmtW(snap.usbWatts)} · $effText$adapterInfo",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        val soc = snap.capacity
-                        Text(
-                            text = soc?.let { "$it%" } ?: "—%",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text("电量 SOC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-
-                snap.capacity?.let { soc ->
-                    LinearProgressIndicator(
-                        progress = { (soc / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(999.dp)),
-                        strokeCap = StrokeCap.Round,
-                    )
-                }
-
-                // 2x2 High-density micro telemetry grid
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    val bV = snap.batteryVolts?.let { "%.3f V".format(it) } ?: "—"
-                    val bA = snap.batteryAmps?.let { "%.2f A".format(it) } ?: "—"
-                    MetricTile("电池电压 / 电流", "$bV · $bA", subvalue = "正值为净充入", modifier = Modifier.weight(1f))
-
-                    val uV = snap.usbVolts?.let { "%.2f V".format(it) } ?: "—"
-                    val uA = snap.usbAmps?.let { "%.2f A".format(it) } ?: "—"
-                    MetricTile("USB 母线电参", "$uV · $uA", subvalue = snap.selectedUsbType ?: "—", modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    val bTemp = snap.batteryTempC?.let { "%.1f℃".format(it) } ?: "—"
-                    val sTemp = snap.shellTempC?.let { "%.1f℃".format(it) } ?: "—"
-                    val hot = (snap.shellTempC ?: 0.0) >= 40.0
-                    MetricTile(
-                        label = "电池 / 壳温",
-                        value = "$bTemp / $sTemp",
-                        subvalue = if (hot) "壳温偏高" else "温区正常",
-                        valueColor = if (hot) semantic.temp else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricTile(
-                        label = "热控场景与档位",
-                        value = "${snap.policyCategory ?: "—"} · G${snap.policyGear ?: "—"}",
-                        subvalue = "策略档 ${snap.policyCharge ?: "—"} · CoolDown ${snap.coolDown ?: "—"}",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+        item(key = "overview") {
+            ChargingOverview(snap)
         }
 
         // 3. Interactive Dual-Axis Trend Chart
         item {
             TonalCard(
-                title = "功率与温升曲线",
+                title = "功率与壳温",
                 icon = Icons.AutoMirrored.Rounded.ShowChart,
                 trailing = {
                     TextButton(onClick = { vm.sampleNow(true) }) {
@@ -283,8 +314,12 @@ fun DashboardScreen(
         // 4. Interactive Power Attribution (Clickable Votables)
         item {
             val displayGroups = remember(snap.groups, snap.forced) {
-                val ordered = (HardwareRepo.keyVotables + snap.forced.keys).distinct()
+                val ordered = (snap.forced.keys + HardwareRepo.keyVotables + snap.groups.keys).distinct()
                 ordered.mapNotNull { snap.groups[it] }
+            }
+            var showAll by rememberSaveable { mutableStateOf(false) }
+            val visible = if (showAll) displayGroups else displayGroups.filter {
+                it.name in HardwareRepo.keyVotables || it.name in snap.forced
             }
             TonalCard(
                 title = "功率归因投票器",
@@ -302,7 +337,7 @@ fun DashboardScreen(
                     Text("等待投票组读数…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        displayGroups.forEachIndexed { idx, info ->
+                        visible.forEachIndexed { idx, info ->
                             val meta = HardwareRepo.votableMetas[info.name]
                             val isBottleneck = info.effectiveClient?.contains("THERM", true) == true ||
                                 info.effectiveClient?.contains("STEP", true) == true ||
@@ -318,51 +353,34 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Column(modifier = Modifier.weight(1.2f)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(meta?.label ?: info.name, style = MaterialTheme.typography.titleSmall)
+                                    val source = if (info.forceActive) "外部强制" else info.effectiveClient ?: "无生效票"
                                     Text(
-                                        text = info.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = meta?.label ?: "投票组",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = when {
-                                        info.forceActive -> semantic.dangerContainer
-                                        isBottleneck -> semantic.warnContainer
-                                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (info.forceActive) "FORCE" else (info.effectiveClient ?: "none"),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        listOfNotNull(info.name.takeIf { meta != null }, source).joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = when {
-                                            info.forceActive -> semantic.onDangerContainer
-                                            isBottleneck -> semantic.onWarnContainer
+                                            info.forceActive -> semantic.danger
+                                            isBottleneck -> semantic.temp
                                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                     )
                                 }
+                                val value = if (info.forceActive) info.forceVal ?: info.effectiveValue else info.effectiveValue
                                 Text(
-                                    text = "${if (info.forceActive) info.forceVal ?: info.effectiveValue else info.effectiveValue ?: "—"} ${meta?.unit.orEmpty()}".trim(),
+                                    text = "${value ?: "—"} ${meta?.unit.orEmpty()}".trim(),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (info.forceActive) semantic.danger else MaterialTheme.colorScheme.onSurface,
                                 )
                             }
-                            if (idx < displayGroups.lastIndex) {
+                            if (idx < visible.lastIndex) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            }
+                        }
+                        if (showAll || visible.size < displayGroups.size) {
+                            TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (showAll) "只看关键组" else "查看全部 ${displayGroups.size} 组")
                             }
                         }
                     }
@@ -375,7 +393,7 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "驱动 ${snap.slots.driverId?.take(10) ?: "—"}  ·  热控 ${snap.slots.activePreset ?: "—"}  ·  只读绑定 ${snap.slots.readonlyBind ?: "—"}",
+                        text = "驱动 ${snap.slots.driverId ?: "—"}  ·  热控 ${snap.slots.activePreset ?: "—"}  ·  只读绑定 ${snap.slots.readonlyBind ?: "—"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

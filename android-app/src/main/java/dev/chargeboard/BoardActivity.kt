@@ -50,8 +50,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -64,7 +66,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.ui.components.ConfirmWriteDialog
 import dev.chargeboard.ui.screens.ControlScreen
@@ -243,69 +244,79 @@ private fun ChargeBoardApp(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-                title = {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(
-                                Icons.Rounded.Bolt,
-                                contentDescription = null,
-                                tint = if (connected) semantic.ok else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text("充电投票板", style = MaterialTheme.typography.titleMedium)
-                        }
-                        Text(
-                            text = statusLine,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                actions = {
-                    Box {
-                        FilterChip(
-                            selected = refreshSec > 0,
-                            onClick = { showRefreshMenu = true },
-                            label = {
-                                Text(
-                                    if (refreshSec > 0) "${refreshSec}s" else "暂停",
-                                    style = MaterialTheme.typography.labelSmall,
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)) {
+                    val compact = maxWidth < 320.dp * LocalDensity.current.fontScale
+                    val title: @Composable (Modifier) -> Unit = { modifier ->
+                        Column(modifier) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(
+                                    Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    tint = if (connected) semantic.ok else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
                                 )
-                            },
-                        )
-                        DropdownMenu(expanded = showRefreshMenu, onDismissRequest = { showRefreshMenu = false }) {
-                            listOf(1 to "1 秒刷新", 2 to "2 秒刷新", 3 to "3 秒刷新", 5 to "5 秒刷新", 0 to "暂停轮询").forEach { (sec, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = {
-                                        vm.setRefreshSec(sec)
-                                        showRefreshMenu = false
+                                Text("充电投票板", style = MaterialTheme.typography.titleMedium)
+                            }
+                            Text(
+                                text = statusLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    val controls: @Composable () -> Unit = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box {
+                                FilterChip(
+                                    selected = refreshSec > 0,
+                                    onClick = { showRefreshMenu = true },
+                                    label = {
+                                        Text(
+                                            if (refreshSec > 0) "${refreshSec}s" else "暂停",
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
                                     },
                                 )
+                                DropdownMenu(expanded = showRefreshMenu, onDismissRequest = { showRefreshMenu = false }) {
+                                    listOf(1 to "1 秒刷新", 2 to "2 秒刷新", 3 to "3 秒刷新", 5 to "5 秒刷新", 0 to "暂停轮询").forEach { (sec, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                vm.setRefreshSec(sec)
+                                                showRefreshMenu = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            FilterChip(
+                                selected = directMode,
+                                onClick = { vm.setDirectMode(!directMode) },
+                                leadingIcon = if (directMode) {
+                                    { Icon(Icons.Rounded.FlashOn, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                } else null,
+                                label = { Text("直控", style = MaterialTheme.typography.labelSmall) },
+                            )
+                            IconButton(onClick = { showAppearanceSheet = true }) {
+                                Icon(Icons.Rounded.Palette, contentDescription = "外观设置")
                             }
                         }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    FilterChip(
-                        selected = directMode,
-                        onClick = { vm.setDirectMode(!directMode) },
-                        leadingIcon = if (directMode) {
-                            { Icon(Icons.Rounded.FlashOn, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                        } else null,
-                        label = { Text("直控", style = MaterialTheme.typography.labelSmall) },
-                    )
-                    IconButton(onClick = { showAppearanceSheet = true }) {
-                        Icon(Icons.Rounded.Palette, contentDescription = "外观设置")
+                    if (compact) {
+                        Column {
+                            title(Modifier.fillMaxWidth())
+                            controls()
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            title(Modifier.weight(1f))
+                            controls()
+                        }
                     }
-                },
-            )
+                }
+            }
         },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {

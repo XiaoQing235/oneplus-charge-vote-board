@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.CHG_BASE
@@ -282,51 +283,54 @@ fun ControlScreen(vm: BoardViewModel) {
                 subtitle = "点击卡片切换「允许 / 已禁用」状态",
                 icon = Icons.Rounded.Tune,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HardwareRepo.protocolToggles.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            pair.forEach { spec ->
-                                val disabled = snap.forced[spec.group] == 1
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = if (disabled) semantic.dangerContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (disabled) semantic.danger.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable {
-                                            val op = if (disabled) "release" else "force"
-                                            vm.sendBatch(
-                                                (if (disabled) "恢复 " else "禁用 ") + spec.title,
-                                                listOf(HardwareRepo.groupOp(op, spec.group, 1)),
-                                                dangerous = !disabled,
-                                            )
-                                        },
-                                ) {
-                                    Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                            Icon(
-                                                imageVector = if (disabled) Icons.Rounded.Block else Icons.Rounded.CheckCircle,
-                                                contentDescription = null,
-                                                tint = if (disabled) semantic.danger else semantic.ok,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                            Text(
-                                                text = if (disabled) "已禁用" else "已允许",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (disabled) semantic.danger else semantic.ok,
-                                            )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val columns = if (maxWidth < 300.dp * LocalDensity.current.fontScale) 1 else 2
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HardwareRepo.protocolToggles.chunked(columns).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                pair.forEach { spec ->
+                                    val disabled = snap.forced[spec.group] == 1
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (disabled) semantic.dangerContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (disabled) semantic.danger.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                val op = if (disabled) "release" else "force"
+                                                vm.sendBatch(
+                                                    (if (disabled) "恢复 " else "禁用 ") + spec.title,
+                                                    listOf(HardwareRepo.groupOp(op, spec.group, 1)),
+                                                    dangerous = !disabled,
+                                                )
+                                            },
+                                    ) {
+                                        Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                                Icon(
+                                                    imageVector = if (disabled) Icons.Rounded.Block else Icons.Rounded.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = if (disabled) semantic.danger else semantic.ok,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Text(
+                                                    text = if (disabled) "已禁用" else "已允许",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (disabled) semantic.danger else semantic.ok,
+                                                )
+                                            }
+                                            Text(spec.title, style = MaterialTheme.typography.titleSmall)
+                                            Text(spec.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Text(spec.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(spec.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
+                                if (pair.size < columns) Spacer(Modifier.weight(1f))
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }

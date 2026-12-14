@@ -68,7 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.DirEntry
@@ -107,7 +106,7 @@ fun WorkshopScreen(
                     selected = segment == idx,
                     onClick = { segment = idx },
                     shape = SegmentedButtonDefaults.itemShape(idx, segments.size),
-                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(label) },
                 )
             }
         }
@@ -468,7 +467,7 @@ private fun PinsAndMacrosSegment(vm: BoardViewModel) {
                         Text(pin.name, style = MaterialTheme.typography.titleMedium)
                         val target = pin.action?.let { it.optString("group").ifBlank { it.optString("key") } }
                             ?: pin.macro.joinToString(" → ") { it.optString("group").ifBlank { it.optString("key").substringAfterLast('/') } }
-                        Text("$kindLabel · $target", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("$kindLabel · $target", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { vm.executePinnedControl(pin, pin.high) }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = "执行")
@@ -690,7 +689,7 @@ private fun HardwareBrowserSegment(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(g, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text(g, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                                 if (info?.forceActive == true) {
                                     StatusPill("FORCE ${info.forceVal}", semantic.dangerContainer, semantic.onDangerContainer)
                                 } else {
@@ -759,12 +758,13 @@ private fun HardwareBrowserSegment(
                 } else {
                     val shown = entries.filter {
                         dirFilter.isBlank() || it.name.contains(dirFilter, true) || (it.value?.contains(dirFilter, true) == true)
-                    }.take(120)
-                    Column(
-                        modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    }
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        shown.forEach { entry ->
+                        items(shown.size) { index ->
+                            val entry = shown[index]
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -792,9 +792,9 @@ private fun HardwareBrowserSegment(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(entry.name, style = MaterialTheme.typography.bodyMedium)
                                         if (!entry.value.isNullOrBlank()) {
-                                            Text(entry.value, style = MonoStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(entry.value, style = MonoStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                     if (!entry.directory) {

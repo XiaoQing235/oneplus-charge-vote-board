@@ -1,5 +1,6 @@
 package dev.chargeboard.ui.screens
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,7 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.ResourceContent
@@ -156,9 +156,9 @@ fun ThermalScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("检测到上次开机触发自动隔离保护", style = MaterialTheme.typography.titleSmall)
                                 val detail = listOfNotNull(
-                                    sl.customQuarantined?.let { "自定义驱动(${it.take(8)})" },
-                                    sl.thermalQuarantined?.let { "热控XML(${it.take(8)})" },
-                                    sl.cfgQuarantined?.let { "charge.cfg(${it.take(8)})" },
+                                    sl.customQuarantined?.let { "自定义驱动($it)" },
+                                    sl.thermalQuarantined?.let { "热控XML($it)" },
+                                    sl.cfgQuarantined?.let { "charge.cfg($it)" },
                                 ).joinToString(" · ")
                                 Text(detail, style = MaterialTheme.typography.bodySmall)
                             }
@@ -167,18 +167,18 @@ fun ThermalScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     MetricTile(
                         label = "当前驱动 build-id",
-                        value = sl.driverId?.take(12) ?: "—",
+                        value = sl.driverId ?: "—",
                         subvalue = "下次开机: ${sl.driverRequested ?: "stock"}",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     MetricTile(
                         label = "热控 XML 挂载",
                         value = sl.activePreset ?: "—",
                         subvalue = "只读:${sl.readonlyBind ?: "—"} · 暂存:${if (sl.thermalStaged) "是" else "否"}",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
@@ -190,7 +190,7 @@ fun ThermalScreen(
                             selected = curMode == code,
                             onClick = { vm.stageDriverMode(code) },
                             shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            label = { Text(label) },
                         )
                     }
                 }
@@ -278,7 +278,7 @@ fun ThermalScreen(
                             FilterChip(
                                 selected = s.tagName == sc.tagName && s.familyName == sc.familyName,
                                 onClick = { selectedScene = s },
-                                label = { Text(ThermalParser.friendlyName(s.tagName) ?: s.tagName, maxLines = 1) },
+                                label = { Text(ThermalParser.friendlyName(s.tagName) ?: s.tagName) },
                             )
                         }
                     }
@@ -378,20 +378,23 @@ fun ThermalScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val shown = remember(resources, resourceFilter) {
-                    if (resourceFilter.isBlank()) resources.take(40)
-                    else resources.filter { it.key.contains(resourceFilter, ignoreCase = true) }.take(60)
+                    resources.filter { it.key.contains(resourceFilter, ignoreCase = true) }
                 }
+                var limit by remember(resourceFilter) { mutableIntStateOf(40) }
                 if (shown.isEmpty()) {
                     Text("点击右上角「扫描」枚举设备上的配置文件资源。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        shown.forEach { res ->
+                        shown.take(limit).forEach { res ->
                             ResourceRow(
                                 item = res,
                                 onEditOnline = { vm.readResourceContent(res.key, if (res.staged) "staged" else "active") { editingResource = it } },
                                 onPickFile = { onPickResourceFile(res.key) },
                                 onClear = { vm.clearResourceSlot(res.key) },
                             )
+                        }
+                        if (limit < shown.size) {
+                            TextButton(onClick = { limit += 40 }) { Text("显示更多（$limit / ${shown.size}）") }
                         }
                     }
                 }
@@ -609,7 +612,7 @@ fun ThermalScreen(
             ) {
                 Text(res.key.substringAfterLast('/'), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "${res.key}\n${res.size} B · SHA256 ${res.sha256.take(12)} · ${if (res.mounted) "已挂载" else "原厂"}",
+                    "${res.key}\n${res.size} B · SHA256 ${res.sha256} · ${if (res.mounted) "已挂载" else "原厂"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -669,28 +672,24 @@ private fun ResourceRow(
         ),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onEditOnline),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(item.key.substringAfterLast('/'), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(item.key.substringBeforeLast('/'), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (item.quarantinedDigest != null) {
-                StatusPill("隔离", semantic.dangerContainer, semantic.onDangerContainer)
-            } else if (item.mounted) {
-                StatusPill("已挂载", semantic.okContainer, semantic.onOkContainer)
-            } else if (item.staged) {
-                StatusPill("待生效", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            IconButton(onClick = onPickFile, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = "导入替换", modifier = Modifier.size(18.dp))
-            }
-            if (item.staged) {
-                IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "取消覆盖", modifier = Modifier.size(18.dp))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(item.key.substringAfterLast('/'), style = MaterialTheme.typography.titleSmall)
+            Text(item.key.substringBeforeLast('/'), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (item.quarantinedDigest != null) {
+                    StatusPill("隔离", semantic.dangerContainer, semantic.onDangerContainer)
+                } else if (item.mounted) {
+                    StatusPill("已挂载", semantic.okContainer, semantic.onOkContainer)
+                } else if (item.staged) {
+                    StatusPill("待生效", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                IconButton(onClick = onPickFile, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = "导入替换", modifier = Modifier.size(18.dp))
+                }
+                if (item.staged) {
+                    IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "取消覆盖", modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

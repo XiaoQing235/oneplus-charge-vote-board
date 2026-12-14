@@ -5,6 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +51,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PowerTrendChart(
     samples: List<PowerSample>,
@@ -59,8 +64,10 @@ fun PowerTrendChart(
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val cursorColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
 
-    var showTemp by remember { mutableStateOf(true) }
-    var selectedIdx by remember { mutableStateOf<Int?>(null) }
+    var showTemp by rememberSaveable { mutableStateOf(true) }
+    var selectedTime by rememberSaveable { mutableStateOf<Long?>(null) }
+    val latest by rememberUpdatedState(samples)
+    val selectedIdx = selectedTime?.let { time -> samples.indexOfFirst { it.timeMs == time }.takeIf { it >= 0 } }
 
     val finiteNet = remember(samples) { samples.map { it.netW }.filter { it.isFinite() } }
     val peakW = finiteNet.maxOrNull()
@@ -68,21 +75,16 @@ fun PowerTrendChart(
     val activeSample = selectedIdx?.let { samples.getOrNull(it) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LegendDot("净功率", primary)
-                LegendDot("USB", usbColor)
-                if (showTemp) LegendDot("壳温", tempColor)
-            }
+            LegendDot("净功率", primary, Modifier.align(Alignment.CenterVertically))
+            if (samples.any { it.usbW.isFinite() }) LegendDot("USB", usbColor, Modifier.align(Alignment.CenterVertically))
             FilterChip(
                 selected = showTemp,
                 onClick = { showTemp = !showTemp },
-                label = { Text("温控叠加", style = MaterialTheme.typography.labelSmall) },
-                modifier = Modifier.height(26.dp),
+                label = { LegendDot("壳温", tempColor) },
             )
         }
 
@@ -105,7 +107,7 @@ fun PowerTrendChart(
             }
         } else if (peakW != null && avgW != null) {
             Text(
-                text = "峰值 ${fmtW(peakW)}   ·   均值 ${fmtW(avgW)}   ·   ${samples.size} 帧（点击/拖动查看细节）",
+                text = "峰值 ${fmtW(peakW)}   ·   均值 ${fmtW(avgW)}   ·   ${samples.size} 次采样",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -130,40 +132,34 @@ fun PowerTrendChart(
             val hiT = max(45.0, ceil((temps.maxOrNull() ?: 40.0) / 5.0) * 5.0)
             val loT = min(20.0, floor((temps.minOrNull() ?: 25.0) / 5.0) * 5.0)
 
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(165.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(horizontal = 8.dp, vertical = 10.dp),
             ) {
+                ChartScale(hiW, hiT.takeIf { showTemp && temps.isNotEmpty() })
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(145.dp)
-                        .pointerInput(samples.size) {
+                        .pointerInput(Unit) {
                             detectTapGestures { offset ->
-                                val idx = ((offset.x / size.width.coerceAtLeast(1)) * (samples.size - 1))
-                                    .roundToInt().coerceIn(samples.indices)
-                                selectedIdx = if (selectedIdx == idx) null else idx
+                                val time = sampleTime(latest, offset.x, size.width)
+                                selectedTime = if (selectedTime == time) null else time
                             }
                         }
-                        .pointerInput(samples.size) {
-                            detectHorizontalDragGestures(
-                                onDragEnd = {},
-                                onHorizontalDrag = { change, _ ->
-                                    val idx = ((change.position.x / size.width.coerceAtLeast(1)) * (samples.size - 1))
-                                        .roundToInt().coerceIn(samples.indices)
-                                    selectedIdx = idx
-                                },
-                            )
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures { change, _ ->
+                                selectedTime = sampleTime(latest, change.position.x, size.width)
+                            }
                         },
                 ) {
                     val w = size.width
                     val h = size.height
-                    val left = 6.dp.toPx()
-                    val right = w - 6.dp.toPx()
+                    val left = 0f
+                    val right = w
                     val top = 8.dp.toPx()
                     val bottom = h - 8.dp.toPx()
                     val plotW = (right - left).coerceAtLeast(1f)
@@ -230,9 +226,9 @@ fun PowerTrendChart(
                                 usbPath.moveTo(px, py)
                                 usbStarted = true
                             } else usbPath.lineTo(px, py)
-                        }
+                        } else usbStarted = false
                     }
-                    if (usbStarted) {
+                    if (!usbPath.isEmpty) {
                         drawPath(
                             path = usbPath,
                             color = usbColor,
@@ -276,42 +272,29 @@ fun PowerTrendChart(
                         }
                     }
                 }
-
-                // Crisp left/right min-max corner ticks
-                Text(
-                    "${hiW.toInt()}W",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.TopStart),
-                )
-                Text(
-                    "${loW.toInt()}W",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.BottomStart),
-                )
-                if (showTemp && temps.isNotEmpty()) {
-                    Text(
-                        "${hiT.toInt()}℃",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tempColor,
-                        modifier = Modifier.align(Alignment.TopEnd),
-                    )
-                    Text(
-                        "${loT.toInt()}℃",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tempColor,
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                    )
-                }
+                ChartScale(loW, loT.takeIf { showTemp && temps.isNotEmpty() })
             }
         }
     }
 }
 
+private fun sampleTime(samples: List<PowerSample>, x: Float, width: Int): Long? {
+    if (samples.isEmpty()) return null
+    val index = (x / width.coerceAtLeast(1) * samples.lastIndex).roundToInt().coerceIn(samples.indices)
+    return samples[index].timeMs
+}
+
 @Composable
-private fun LegendDot(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun ChartScale(watts: Double, temp: Double?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("${watts.toInt()} W", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (temp != null) Text("${temp.toInt()}℃", style = MaterialTheme.typography.labelSmall, color = LocalSemanticColors.current.temp)
+    }
+}
+
+@Composable
+private fun LegendDot(label: String, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

@@ -1,5 +1,9 @@
 package dev.chargeboard.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,7 +57,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.HardwareRepo
@@ -104,65 +107,64 @@ fun HealthScreen(vm: BoardViewModel) {
                 if (metrics.isEmpty()) {
                     Text("正在读取电量计健康数据…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val regular = metrics.dropLast(1)
-                        regular.chunked(2).forEach { pair ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                pair.forEach { m ->
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (m.isWarning) semantic.warnContainer.copy(alpha = 0.6f)
-                                        else MaterialTheme.colorScheme.surfaceContainerLow,
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(m.title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(
-                                                m.value,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            m.progress?.let { p ->
-                                                LinearProgressIndicator(
-                                                    progress = { p },
-                                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                                                    strokeCap = StrokeCap.Round,
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val columns = if (maxWidth >= 370.dp * LocalDensity.current.fontScale) 2 else 1
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            metrics.dropLast(1).chunked(columns).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    pair.forEach { m ->
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (m.isWarning) semantic.warnContainer.copy(alpha = 0.6f)
+                                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(m.title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    m.value,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
                                                 )
-                                            }
-                                            if (!m.subtitle.isNullOrBlank()) {
-                                                Text(m.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                m.progress?.let { p ->
+                                                    LinearProgressIndicator(
+                                                        progress = { p },
+                                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                                                        strokeCap = StrokeCap.Round,
+                                                    )
+                                                }
+                                                if (!m.subtitle.isNullOrBlank()) {
+                                                    Text(m.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
-                        // Full-width Fault Diagnosis Banner
-                        metrics.lastOrNull()?.let { fault ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (fault.isWarning) semantic.dangerContainer else semantic.okContainer,
-                                contentColor = if (fault.isWarning) semantic.onDangerContainer else semantic.onOkContainer,
-                                modifier = Modifier.fillMaxWidth(),
+                    }
+                    // Full-width Fault Diagnosis Banner
+                    metrics.lastOrNull()?.let { fault ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (fault.isWarning) semantic.dangerContainer else semantic.okContainer,
+                            contentColor = if (fault.isWarning) semantic.onDangerContainer else semantic.onOkContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(
-                                        if (fault.isWarning) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("${fault.title} · ${fault.value}", style = MaterialTheme.typography.titleSmall)
-                                        if (!fault.subtitle.isNullOrBlank()) {
-                                            Text(fault.subtitle, style = MaterialTheme.typography.labelSmall)
-                                        }
+                                Icon(
+                                    if (fault.isWarning) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${fault.title} · ${fault.value}", style = MaterialTheme.typography.titleSmall)
+                                    if (!fault.subtitle.isNullOrBlank()) {
+                                        Text(fault.subtitle, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -183,106 +185,106 @@ fun HealthScreen(vm: BoardViewModel) {
                     subtitle = "每格直显峰值电流 (A)，点选查看步进五元组并与本机设备树比对",
                     icon = Icons.Rounded.GridOn,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                            listOf("oplus" to "原厂充电器", "third" to "第三方 UFCS").forEachIndexed { i, (k, label) ->
-                                SegmentedButton(
-                                    selected = branchKey == k,
-                                    onClick = {
-                                        branchKey = k
-                                        dtCompareResult = null
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                                    label = { Text(label, maxLines = 1) },
-                                )
-                            }
-                        }
-                        FilterChip(
-                            selected = pinnedCell == null,
-                            onClick = {
-                                pinnedCell = null
-                                dtCompareResult = null
-                            },
-                            leadingIcon = { Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            label = { Text("实时") },
-                        )
-                    }
-
-                    // Column header (Temperature bands)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            "SOC\\℃",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.width(42.dp),
-                        )
-                        for (j in 0 until 7) {
-                            Text(
-                                "${branch.tempBoundsDeciC[j] / 10}°+",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.weight(1f),
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        listOf("oplus" to "原厂充电器", "third" to "第三方 UFCS").forEachIndexed { i, (k, label) ->
+                            SegmentedButton(
+                                selected = branchKey == k,
+                                onClick = {
+                                    branchKey = k
+                                    dtCompareResult = null
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(i, 2),
+                                label = { Text(label) },
                             )
                         }
                     }
+                    FilterChip(
+                        selected = pinnedCell == null,
+                        onClick = {
+                            pinnedCell = null
+                            dtCompareResult = null
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                        label = { Text("实时") },
+                    )
 
-                    // 6x7 Heatmap Grid
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        for (i in 0 until 6) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
+                    Column(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .width(348.dp * LocalDensity.current.fontScale),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        // Column header (Temperature bands)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                "SOC\\℃",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(48.dp * LocalDensity.current.fontScale),
+                            )
+                            for (j in 0 until 7) {
                                 Text(
-                                    "≤${branch.socBounds[i + 1]}%",
+                                    "${branch.tempBoundsDeciC[j] / 10}°+",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.width(42.dp),
+                                    modifier = Modifier.weight(1f),
                                 )
-                                for (j in 0 until 7) {
-                                    val cell = branch.grid[i][j]
-                                    val peakMa = cell.maxOfOrNull { it.currentMa } ?: 0L
-                                    val ratio = (peakMa.toFloat() / maxCurrentInBranch.toFloat()).coerceIn(0f, 1f)
-                                    val isSelected = activeCell == (i to j)
-                                    val isLive = liveCell == (i to j)
-                                    val heatBg = lerp(
-                                        MaterialTheme.colorScheme.surfaceContainerLow,
-                                        if (ratio > 0.65f) semantic.temp.copy(alpha = 0.35f)
-                                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-                                        ratio.coerceAtLeast(0.12f),
+                            }
+                        }
+
+                        // 6x7 Heatmap Grid
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            for (i in 0 until 6) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        "≤${branch.socBounds[i + 1]}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.width(48.dp * LocalDensity.current.fontScale),
                                     )
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else heatBg,
-                                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        border = when {
-                                            isLive -> BorderStroke(2.dp, semantic.temp)
-                                            isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                            else -> null
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(34.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                pinnedCell = i to j
-                                                dtCompareResult = null
+                                    for (j in 0 until 7) {
+                                        val cell = branch.grid[i][j]
+                                        val peakMa = cell.maxOfOrNull { it.currentMa } ?: 0L
+                                        val ratio = (peakMa.toFloat() / maxCurrentInBranch.toFloat()).coerceIn(0f, 1f)
+                                        val isSelected = activeCell == (i to j)
+                                        val isLive = liveCell == (i to j)
+                                        val heatBg = lerp(
+                                            MaterialTheme.colorScheme.surfaceContainerLow,
+                                            if (ratio > 0.65f) semantic.temp.copy(alpha = 0.35f)
+                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
+                                            ratio.coerceAtLeast(0.12f),
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else heatBg,
+                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            border = when {
+                                                isLive -> BorderStroke(2.dp, semantic.temp)
+                                                isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                                else -> null
                                             },
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = "%.1f".format(peakMa / 1000.0),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = if (isSelected || isLive) FontWeight.Bold else FontWeight.Medium,
-                                            )
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(40.dp * LocalDensity.current.fontScale)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    pinnedCell = i to j
+                                                    dtCompareResult = null
+                                                },
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "%.1f".format(peakMa / 1000.0),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (isSelected || isLive) FontWeight.Bold else FontWeight.Medium,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -317,37 +319,43 @@ fun HealthScreen(vm: BoardViewModel) {
                         }
                     }
 
-                    // Structured table header
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
+                    Column(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .width(348.dp * LocalDensity.current.fontScale),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                            Text("#", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(24.dp))
-                            Text("目标 mV", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                            Text("截止 mV", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                            Text("限流 mA", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
-                            Text("标志", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.6f))
-                            Text("保持 s", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.7f))
+                        // Structured table header
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                Text("#", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(24.dp))
+                                Text("目标 mV", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                                Text("截止 mV", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                                Text("限流 mA", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                                Text("标志", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.6f))
+                                Text("保持 s", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.7f))
+                            }
                         }
-                    }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        selRows.forEachIndexed { idx, row ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (idx % 2 == 0) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
-                                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                            ) {
-                                Text("${idx + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
-                                Text("${row.targetMv}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                                Text("${row.cutoffMv}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                                Text("${row.currentMa}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                                Text("${row.flag}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.6f))
-                                Text("${row.holdSec}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.7f))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            selRows.forEachIndexed { idx, row ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (idx % 2 == 0) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                ) {
+                                    Text("${idx + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                                    Text("${row.targetMv}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    Text("${row.cutoffMv}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    Text("${row.currentMa}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                                    Text("${row.flag}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.6f))
+                                    Text("${row.holdSec}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.7f))
+                                }
                             }
                         }
                     }
@@ -366,7 +374,7 @@ fun HealthScreen(vm: BoardViewModel) {
                                 )
                                 Text(relPath, style = MonoStyle)
                                 if (!same) {
-                                    Text("本机 u32: ${actual.take(25)}", style = MonoStyle)
+                                    Text("本机 u32: ${actual}", style = MonoStyle)
                                 }
                             }
                         }
