@@ -111,7 +111,7 @@ object RuleEngine {
         ConditionType.PROTOCOL_MATCH -> {
             val q = rule.protocolQuery.trim()
             q.isNotEmpty() && (
-                s.activeProtocolLabel.contains(q, ignoreCase = true) ||
+                s.protocolRuleValue.contains(q, ignoreCase = true) ||
                     (s.protocolType?.contains(q, ignoreCase = true) == true)
                 )
         }

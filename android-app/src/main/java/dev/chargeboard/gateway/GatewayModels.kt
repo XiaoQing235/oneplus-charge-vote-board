@@ -113,8 +113,11 @@ data class TelemetrySnapshot(
             -batteryVoltageUv.toDouble() * batteryCurrentMa.toDouble() / 1e9
         } else Double.NaN
 
+    val usbReadingInconsistent: Boolean
+        get() = usbCurrentUa == 0L && netWatts > 0 && (usbOnline || (usbVoltageUv ?: 0L) > 0L)
+
     val usbWatts: Double
-        get() = if (usbVoltageUv != null && usbCurrentUa != null) {
+        get() = if (usbVoltageUv != null && usbCurrentUa != null && !usbReadingInconsistent) {
             usbVoltageUv.toDouble() * usbCurrentUa.toDouble() / 1e12
         } else Double.NaN
 
@@ -137,7 +140,44 @@ data class TelemetrySnapshot(
             groups["VOOC_CURR"]?.effectiveClient?.contains("STEP", ignoreCase = true) == true ||
             groups["PPS_CURR"]?.effectiveClient?.contains("STEP", ignoreCase = true) == true
 
+    val adapterWattsLabel: String?
+        get() = adapterPower?.trim()?.toLongOrNull()?.takeIf { it > 0 }
+            ?.let { "${java.math.BigDecimal.valueOf(it, 3).stripTrailingZeros().toPlainString()} W" }
+
+    val selectedUsbType: String?
+        get() = usbType?.trim()?.let { types ->
+            val start = types.indexOf('[')
+            val end = types.indexOf(']', start + 1)
+            when {
+                start >= 0 && end > start -> types.substring(start + 1, end).trim()
+                types.none { it.isWhitespace() || it == '[' || it == ']' } -> types
+                else -> null
+            }?.takeUnless { it.isEmpty() || it.equals("unknown", true) }
+        }
+
+    // common/protocol_type returns OPLUS_CHARGER_SUBTYPE, not fastchg_protocol_type.
     val activeProtocolLabel: String
+        get() {
+            val raw = protocolType?.trim().orEmpty()
+            return when {
+                voocIng -> if (raw == "1") "VOOC" else "SUPERVOOC"
+                ppsIng -> "PPS"
+                raw == "1" -> "VOOC"
+                raw == "2" -> "SUPERVOOC"
+                raw == "3" -> "USB PD"
+                raw == "4" -> "QC"
+                raw == "5" -> "PPS"
+                raw == "6" -> "UFCS"
+                raw == "7" -> "PE 2.0"
+                raw.isEmpty() || raw == "0" || raw.equals("none", true) || raw.equals("unknown", true) ->
+                    if (usbOnline) selectedUsbType ?: "USB" else "未充电"
+                raw.toIntOrNull() != null -> "未知协议（$raw）"
+                else -> raw
+            }
+        }
+
+    // Existing rules can write hardware. Keep their matching inputs independent of UI labels.
+    val protocolRuleValue: String
         get() {
             val raw = protocolType?.trim().orEmpty()
             return when {

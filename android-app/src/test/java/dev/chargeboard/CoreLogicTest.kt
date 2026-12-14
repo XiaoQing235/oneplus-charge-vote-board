@@ -16,6 +16,31 @@ import org.junit.Test
 class CoreLogicTest {
 
     @Test
+    fun chargingDashboardDecodesDriverReadings() {
+        val ufcs = TelemetrySnapshot(
+            protocolType = "6", adapterPower = "100000", usbOnline = true,
+            usbType = "Unknown SDP DCP CDP ACA [C] PD PD_PPS", usbCurrentUa = 0,
+            usbVoltageUv = 9_190_000, batteryVoltageUv = 4_164_000, batteryCurrentMa = -18_093,
+        )
+        assertEquals("UFCS", ufcs.activeProtocolLabel)
+        assertEquals("6", ufcs.protocolRuleValue)
+        assertEquals("C", ufcs.selectedUsbType)
+        assertEquals("100 W", ufcs.adapterWattsLabel)
+        assertEquals(75.34, ufcs.netWatts, 0.01)
+        assertTrue(ufcs.usbWatts.isNaN())
+        assertEquals(0.0, ufcs.copy(batteryCurrentMa = 0).usbWatts, 0.0)
+        val pps = ufcs.copy(ppsIng = true, batteryVoltageUv = 4_241_000, batteryCurrentMa = -12_290)
+        assertEquals("PPS", pps.activeProtocolLabel)
+        assertEquals(52.12, pps.netWatts, 0.01)
+        assertEquals("7.5 W", pps.copy(adapterPower = "7500").adapterWattsLabel)
+        assertEquals("未知协议（81）", ufcs.copy(protocolType = "81").activeProtocolLabel)
+        val usb = ufcs.copy(protocolType = "0")
+        assertEquals("USB", usb.copy(usbType = "[Unknown] SDP DCP").activeProtocolLabel)
+        assertEquals("DCP", usb.copy(usbType = "DCP").activeProtocolLabel)
+        assertEquals("未充电", usb.copy(usbOnline = false).activeProtocolLabel)
+    }
+
+    @Test
     fun tempRuleHysteresisPreventsOscillation() {
         val rule = RuleItem(
             id = "r_temp",

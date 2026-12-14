@@ -205,7 +205,7 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         val effText = if (snap.efficiencyPct.isFinite()) "转化 %.0f%%".format(snap.efficiencyPct) else "净充入功率"
-                        val adapterInfo = snap.adapterPower?.takeIf { it != "0" }?.let { " · 适配器 ${it}W" }.orEmpty()
+                        val adapterInfo = snap.adapterWattsLabel?.let { " · 适配器 $it" }.orEmpty()
                         Text(
                             text = "USB 输入 ${fmtW(snap.usbWatts)} · $effText$adapterInfo",
                             style = MaterialTheme.typography.bodySmall,
@@ -240,7 +240,7 @@ fun DashboardScreen(
 
                     val uV = snap.usbVolts?.let { "%.2f V".format(it) } ?: "—"
                     val uA = snap.usbAmps?.let { "%.2f A".format(it) } ?: "—"
-                    MetricTile("USB 母线电参", "$uV · $uA", subvalue = snap.usbType ?: "—", modifier = Modifier.weight(1f))
+                    MetricTile("USB 母线电参", "$uV · $uA", subvalue = snap.selectedUsbType ?: "—", modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     val bTemp = snap.batteryTempC?.let { "%.1f℃".format(it) } ?: "—"
