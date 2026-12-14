@@ -52,6 +52,36 @@ data class SlowChgState(
  * Houses all device/charging domain knowledge on the App side, keeping the KSU gateway pure & generic.
  */
 object HardwareRepo {
+    fun parseHistory(data: JSONObject): ChargeHistory {
+        val sessions = data.getJSONArray("sessions")
+        val format = java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd-HH-mm-ss")
+        val zone = java.time.ZoneId.systemDefault()
+        return ChargeHistory(List(sessions.length()) { index ->
+            sessions.getJSONArray(index).objects().map { r ->
+                val time = java.time.LocalDateTime.parse(r.getString("Time"), format)
+                // Vendor wired type is a different enum from common/protocol_type.
+                val type = r.getInt("Type")
+                val protocol = when (type) {
+                    1 -> "SDP"
+                    2 -> "DCP"
+                    3 -> "CDP"
+                    5 -> "Type-C"
+                    6, 7 -> "USB PD"
+                    8 -> "PPS"
+                    11, 12 -> "QC"
+                    13 -> "VOOC"
+                    14 -> "SUPERVOOC"
+                    15 -> "UFCS"
+                    else -> "类型 $type"
+                }
+                PowerSample(time.atZone(zone).toInstant().toEpochMilli(),
+                    -r.getDouble("Voltage") * r.getDouble("Current") / 1e6, Double.NaN,
+                    r.getDouble("Shell") / 10, r.getInt("SOC"), protocol,
+                    r.getDouble("Battery") / 10, r.getInt("CoolDown"))
+            }
+        }, data.getInt("skipped"))
+    }
+
 
     val keyVotables = listOf(
         "UFCS_CURR",

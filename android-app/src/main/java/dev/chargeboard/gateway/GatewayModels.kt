@@ -185,7 +185,12 @@ data class PowerSample(
     val usbW: Double,
     val shellTempC: Double?,
     val soc: Int?,
+    val protocol: String? = null,
+    val batteryTempC: Double? = null,
+    val coolDown: Int? = null,
 )
+
+data class ChargeHistory(val sessions: List<List<PowerSample>>, val skipped: Int)
 
 data class DirEntry(
     val key: String,

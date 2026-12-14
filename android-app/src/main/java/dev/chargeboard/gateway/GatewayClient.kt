@@ -124,7 +124,7 @@ class GatewayClient(context: android.content.Context) {
             "capabilities", "snapshot", "votables", "votable_detail", "list_dir",
             "inspect", "read_batch", "read_dt", "read_thermal", "resources",
             "read_resource", "getprop", "dumpsys", "log", "dmesg_charge",
-            "journal", "profiles", "get_profile",
+            "journal", "profiles", "get_profile", "battery_history",
         )
 
         private fun parseEnvelope(text: String, wrapGatewayError: Boolean = false): Any {

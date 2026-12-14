@@ -41,7 +41,7 @@ var commands = strings.Fields(
 		"stage_resource clear_resource capabilities snapshot list_dir read_thermal read_batch inspect " +
 		"votable_detail journal clear_journal clear_quarantine force release release_all restore_all " +
 		"write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile " +
-		"stage_thermal clear_thermal stage_driver stage_driver_file vote",
+		"stage_thermal clear_thermal stage_driver stage_driver_file vote battery_history",
 )
 
 var writes = strings.Fields(
@@ -84,6 +84,8 @@ func (d device) api(cmd string, q request) (any, error) {
 		return d.capabilities(), nil
 	case "snapshot":
 		return d.snapshot(), nil
+	case "battery_history":
+		return d.batteryHistory()
 	case "votables":
 		return d.votables(q.Keys, q.Detail)
 	case "resources":

@@ -97,7 +97,10 @@ fun PowerTrendChart(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Text(
-                    text = "$timeStr  ·  净 ${fmtW(activeSample.netW)}  ·  USB ${fmtW(activeSample.usbW)}" +
+                    text = "$timeStr  ·  净 ${fmtW(activeSample.netW)}" +
+                        (activeSample.protocol?.let { "  ·  $it" } ?: "  ·  USB ${fmtW(activeSample.usbW)}") +
+                        (activeSample.batteryTempC?.let { "  ·  电池 %.1f℃".format(it) }.orEmpty()) +
+                        (activeSample.coolDown?.let { "  ·  CoolDown $it" }.orEmpty()) +
                         (activeSample.shellTempC?.let { "  ·  壳温 %.1f℃".format(it) }.orEmpty()) +
                         (activeSample.soc?.let { "  ·  $it%" }.orEmpty()),
                     style = MaterialTheme.typography.labelMedium,
@@ -122,7 +125,7 @@ fun PowerTrendChart(
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("正在累积实时功率曲线…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (samples.firstOrNull()?.protocol != null) "此段仅一条采样" else "正在累积实时功率曲线…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             val allPower = samples.flatMap { listOf(it.netW, it.usbW) }.filter { it.isFinite() }

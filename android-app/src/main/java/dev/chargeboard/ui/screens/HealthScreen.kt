@@ -48,6 +48,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import dev.chargeboard.ui.components.PowerTrendChart
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,6 +92,43 @@ fun HealthScreen(vm: BoardViewModel) {
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "charge-history") {
+            val archive by vm.archive.collectAsState()
+            val message by vm.archiveMessage.collectAsState()
+            val sessions = archive?.sessions.orEmpty()
+            var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+            val index = sessions.indexOfFirst { it.first().timeMs == selected }.coerceAtLeast(0)
+            TonalCard(title = "充电历史", icon = Icons.Rounded.MonitorHeart, trailing = {
+                TextButton(onClick = vm::loadArchive, enabled = message != "读取中…") {
+                    Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
+                    Text(if (archive == null) "读取" else "刷新")
+                }
+            }) {
+                if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
+                val points = sessions.getOrNull(index)
+                if (points == null) {
+                    Text(if (archive == null) "厂商电池日志 · 最近 20 段，最多 7200 条采样" else "暂无有线充电记录",
+                        style = MaterialTheme.typography.bodySmall)
+                } else {
+                    val start = points.first()
+                    val end = points.last()
+                    val date = remember { java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.ROOT) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(enabled = index < sessions.lastIndex, onClick = { selected = sessions[index + 1].first().timeMs }) { Text("更早") }
+                        Text("${index + 1} / ${sessions.size}", style = MaterialTheme.typography.labelLarge)
+                        TextButton(enabled = index > 0, onClick = { selected = sessions[index - 1].first().timeMs }) { Text("更新") }
+                    }
+                    Text("${date.format(java.util.Date(start.timeMs))} 至 ${date.format(java.util.Date(end.timeMs))}",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Text("${start.soc}% → ${end.soc}%  ·  ${points.mapNotNull { it.protocol }.distinct().joinToString(" / ")}",
+                        style = MaterialTheme.typography.titleMedium)
+                    Text("最高电池温度 %.1f℃ · 最高壳温 %.1f℃".format(points.maxOf { it.batteryTempC!! }, points.maxOf { it.shellTempC!! }),
+                        style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.runtime.key(start.timeMs) { PowerTrendChart(points) }
+                }
+            }
+        }
         // 1. Battery Health & Interface Telemetry Bento Grid
         item {
             TonalCard(

@@ -13,6 +13,7 @@ import dev.chargeboard.gateway.DirEntry
 import dev.chargeboard.gateway.GatewayClient
 import dev.chargeboard.gateway.BootHelper
 import dev.chargeboard.gateway.BootStatus
+import dev.chargeboard.gateway.ChargeHistory
 import dev.chargeboard.gateway.HardwareRepo
 import dev.chargeboard.gateway.HealthMetric
 import dev.chargeboard.gateway.PinnedControl
@@ -907,6 +908,23 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Health & Curves ----
+    private val _archive = MutableStateFlow<ChargeHistory?>(null)
+    val archive = _archive.asStateFlow()
+    private val _archiveMessage = MutableStateFlow("")
+    val archiveMessage = _archiveMessage.asStateFlow()
+
+    fun loadArchive() {
+        if (_archiveMessage.value == "读取中…") return
+        _archiveMessage.value = "读取中…"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { HardwareRepo.parseHistory(gateway.call("battery_history") as JSONObject) }
+                .onSuccess {
+                    _archive.value = it
+                    _archiveMessage.value = if (it.skipped > 0) "已跳过 ${it.skipped} 条异常记录" else ""
+                }.onFailure { _archiveMessage.value = "读取失败 · ${it.message}" }
+        }
+    }
+
     fun loadHealth() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {

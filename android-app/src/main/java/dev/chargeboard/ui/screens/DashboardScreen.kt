@@ -165,6 +165,21 @@ private fun ChargingOverview(snap: TelemetrySnapshot) {
             Reading("USB 类型", snap.selectedUsbType ?: "未识别")
             Reading("协议上报码", snap.protocolType ?: "—")
             Reading("快充分类码", snap.fastChargeClass?.toString() ?: "—")
+            val currentGroup = when (snap.activeProtocolLabel) {
+                "UFCS" -> "UFCS_CURR"
+                "PPS" -> "PPS_CURR"
+                "SUPERVOOC", "VOOC" -> "VOOC_CURR"
+                else -> "WIRED_FCC"
+            }
+            snap.groups[currentGroup]?.let { group ->
+                Reading("电流投票组", currentGroup)
+                if (group.forceActive) {
+                    Reading("外部强制", group.forceVal?.let { "$it mA" } ?: "未上报")
+                } else {
+                    Reading("生效投票", group.effectiveClient ?: "未上报")
+                    Reading("仲裁电流", group.effectiveValue?.let { "$it mA" } ?: "未上报")
+                }
+            }
             Reading("热控场景", snap.policyCategory ?: "—")
             Reading("场景档 / 策略档", "G${snap.policyGear ?: "—"}  ·  ${snap.policyCharge ?: "—"}")
             Reading("CoolDown", snap.coolDown?.toString() ?: "—")

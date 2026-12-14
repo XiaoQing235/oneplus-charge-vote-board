@@ -21,6 +21,20 @@ import org.junit.Test
 
 class CoreLogicTest {
     @Test
+    fun vendorHistoryUsesWiredTypeAndBatteryUnits() {
+        val first = jsonObj("Time" to "2026-01-01-07-02-38", "Type" to 15, "Current" to -18093,
+            "Voltage" to 4164, "Battery" to 325, "Shell" to 326, "SOC" to 36, "CoolDown" to 9)
+        val second = jsonObj("Time" to "2026-01-01-07-12-58", "Type" to 15, "Current" to -12259,
+            "Voltage" to 4240, "Battery" to 395, "Shell" to 413, "SOC" to 58, "CoolDown" to 2)
+        val rows = HardwareRepo.parseHistory(jsonObj("sessions" to org.json.JSONArray().put(
+            org.json.JSONArray().put(first).put(second)), "skipped" to 0)).sessions.single()
+        assertEquals(listOf("UFCS", "UFCS"), rows.map { it.protocol })
+        assertEquals(75.34, rows.first().netW, 0.01)
+        assertEquals(51.98, rows.last().netW, 0.01)
+        assertEquals(41.3, rows.last().shellTempC!!, 0.01)
+    }
+
+    @Test
     fun bootChoiceDoesNotImplyLoadedDriver() {
         assertFalse(BootStatus(staged = 11).usable)
         assertFalse(BootStatus(installed = 10, removing = true).usable)
