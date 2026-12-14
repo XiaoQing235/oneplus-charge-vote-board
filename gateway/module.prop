@@ -1,6 +1,6 @@
 id=plr_screen_charge
-name=OnePlus Charge Vote Board Gateway
-version=1.0.0
-versionCode=10
+name=OnePlus Charge Vote Board Boot Helper
+version=1.1.0
+versionCode=11
 author=ChargeBoard
-description=通用充电硬件网关（协议 v4：常驻管道、全能力硬件读写与安全开机槽位）
+description=充电投票板开机组件，负责驱动切换、配置挂载与异常隔离

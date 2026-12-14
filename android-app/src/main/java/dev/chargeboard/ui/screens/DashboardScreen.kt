@@ -209,7 +209,7 @@ fun DashboardScreen(
         item {
             val (bannerText, bannerBg, bannerFg, actionText, onBannerAction) = when {
                 !connected -> BannerSpec(
-                    "网关尚未连接 · 请确认模块已安装并授权 Root",
+                    "内置网关未连接 · 请检查 Root 授权",
                     semantic.dangerContainer,
                     semantic.onDangerContainer,
                     "重试连接",

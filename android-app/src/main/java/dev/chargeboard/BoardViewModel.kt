@@ -51,7 +51,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
 
     private val prefs = app.getSharedPreferences("board", Context.MODE_PRIVATE)
     private val thermalPrefs = app.getSharedPreferences("thermal", Context.MODE_PRIVATE)
-    val gateway = GatewayClient()
+    val gateway = GatewayClient(app)
 
     private val _capabilities = MutableStateFlow(Capabilities())
     val capabilities = _capabilities.asStateFlow()

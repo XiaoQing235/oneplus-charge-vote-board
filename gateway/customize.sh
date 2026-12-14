@@ -1,7 +1,6 @@
 [ "$KSU" = true ] || abort '需要 KernelSU 环境'
 set_perm "$MODPATH/preinit/bin/plr705-led" 0 0 0755
 set_perm "$MODPATH/bin/gateway" 0 0 0755
-set_perm "$MODPATH/bin/gateway.sh" 0 0 0755
 for script in boot.sh boot-completed.sh apply-slot.sh policy-mount.sh test-thermal.sh test-driver.sh post-fs-data.sh uninstall.sh; do
  set_perm "$MODPATH/$script" 0 0 0755
 done
@@ -29,7 +28,7 @@ if [ "$model" = PLR110 ] && [ "$build" = 'PLR110_16.0.5.705(CN01)' ] && [ "${KSU
    if [ "${digest%% *}" = "$stock" ]; then
     (cd "$MODPATH/preinit" && /data/adb/ksu/bin/busybox unshare -m --propagation private ./bin/plr705-led --test-private) || abort '驱动隔离挂载自检失败'
    fi
-   ui_print '已同步 .705 内置去亮屏限流驱动镜像（可在 App 内按需切换）。'
+   ui_print '已同步 .705 有线与 PPS 亮屏投票补丁。'
    ;;
   *)
    ui_print '当前驱动与 .705 原厂哈希不同，跳过内置 LED 镜像同步（通用网关及自定义驱动仍可用）。'
@@ -45,6 +44,6 @@ shash=$(sha256sum "$MODPATH/stock.xml")
 if [ -e "$base/boot/driver_mode" ]; then
  "$MODPATH/bin/gateway" boot_sync_mode >/dev/null || ui_print '同步既有开机驱动模式失败，将保持原厂驱动'
 else
- printf '%s\n' '{"value":"stock"}' | "$MODPATH/bin/gateway" stage_driver >/dev/null || abort '初始化驱动模式失败'
+ "$MODPATH/bin/gateway" boot_init >/dev/null || abort '初始化驱动模式失败'
 fi
-ui_print '充电硬件网关 v1.0.0（协议 v4）安装完成，重启后通过充电投票板 App 控制。'
+ui_print '充电投票板开机组件安装完成，重启后生效。'

@@ -17,7 +17,7 @@ import (
 
 type object = map[string]any
 
-const gatewayVersion = "1.0.0"
+const gatewayVersion = "1.1.0"
 const votesDir = "/proc/oplus-votable"
 const class = "/sys/class/oplus_chg/"
 const supply = "/sys/class/power_supply/"

@@ -43,7 +43,7 @@ class RuleService : Service() {
     private val prefs by lazy { getSharedPreferences("board", MODE_PRIVATE) }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
-    private val gateway = GatewayClient()
+    private val gateway by lazy { GatewayClient(this) }
 
     private var busy = false
     private var previousPlug: Boolean? = null

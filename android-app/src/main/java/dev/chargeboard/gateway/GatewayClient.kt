@@ -4,42 +4,20 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Dual-channel root gateway client:
- * - Maintains persistent NDJSON `gateway.sh serve` pipes (separate read/write channels so slow
- *   diagnostics or periodic polling never block interactive user writes).
- * - Automatically falls back to one-shot `gateway.sh CMD` if an older v2/v3 gateway is installed.
- */
-class GatewayClient(
-    private val gatewayScript: String = "/data/adb/modules/plr_screen_charge/bin/gateway.sh",
-) {
-    private val readChannel = PersistentChannel(gatewayScript)
-    private val writeChannel = PersistentChannel(gatewayScript)
-    @Volatile
-    private var serveSupported: Boolean = true
+// Use the immutable PackageManager-extracted ARM64 binary for both channels.
+class GatewayClient(context: android.content.Context) {
+    private val executable = java.io.File(context.applicationInfo.nativeLibraryDir, "libchargeboard.so").absolutePath
+    private val readChannel = PersistentChannel(executable)
+    private val writeChannel = PersistentChannel(executable)
 
     fun call(op: String, q: JSONObject = JSONObject(), writeChannelHint: Boolean = op in WRITE_COMMANDS): Any {
         require(op in ALLOWED_COMMANDS) { "不支持的网关命令: $op" }
-        if (serveSupported) {
-            val ch = if (writeChannelHint) writeChannel else readChannel
-            val attempt = runCatching { ch.request(op, q) }
-            if (attempt.isSuccess) return attempt.getOrThrow()
-            val msg = attempt.exceptionOrNull()?.message.orEmpty()
-            // Protocol errors from the gateway itself should surface directly instead of falling back.
-            if (msg.startsWith(GATEWAY_ERROR_PREFIX)) {
-                throw IllegalStateException(msg.removePrefix(GATEWAY_ERROR_PREFIX))
-            }
-            // If gateway binary does not support `serve` (v2/v3 fallback), mark disabled and retry one-shot.
-            if (msg.contains("未知命令") || msg.contains("invalid")) {
-                serveSupported = false
-            }
-        }
-        return callOneShot(op, q)
+        val channel = if (writeChannelHint) writeChannel else readChannel
+        return channel.request(op, q)
     }
 
     fun batch(
@@ -58,30 +36,6 @@ class GatewayClient(
     fun close() {
         readChannel.close()
         writeChannel.close()
-    }
-
-    private fun callOneShot(op: String, q: JSONObject): Any {
-        val process = ProcessBuilder(
-            "su",
-            "-c",
-            "exec /system/bin/sh $gatewayScript $op",
-        ).redirectErrorStream(true).start()
-
-        val reader = java.util.concurrent.FutureTask {
-            process.inputStream.bufferedReader().use { it.readText() }
-        }
-        Thread(reader, "gw-oneshot-read").apply { isDaemon = true; start() }
-        val writer = java.util.concurrent.FutureTask {
-            process.outputStream.use { it.write(q.toString().toByteArray(Charsets.UTF_8)) }
-        }
-        Thread(writer, "gw-oneshot-write").apply { isDaemon = true; start() }
-        try {
-            check(process.waitFor(30, TimeUnit.SECONDS)) { "Root 请求超时，请检查 KernelSU 授权" }
-            val text = reader.get(3, TimeUnit.SECONDS).trim()
-            return parseEnvelope(text)
-        } finally {
-            process.destroyForcibly()
-        }
     }
 
     private class PersistentChannel(private val script: String) {
@@ -108,9 +62,9 @@ class GatewayClient(
                         ?: throw java.io.EOFException("网关管道已断开")
                     return parseEnvelope(line, wrapGatewayError = true)
                 } catch (e: Exception) {
-                    if (e.message?.startsWith(GATEWAY_ERROR_PREFIX) == true) throw e
+                    if (e.message?.startsWith(GATEWAY_ERROR_PREFIX) == true) throw IllegalStateException(e.message?.removePrefix(GATEWAY_ERROR_PREFIX))
                     closeLocked()
-                    if (attempt == 1) throw e
+                    if (attempt == 1 || op in WRITE_COMMANDS) throw e
                 }
             }
             error("网关连接失败")
@@ -122,7 +76,7 @@ class GatewayClient(
             val p = ProcessBuilder(
                 "su",
                 "-c",
-                "exec /system/bin/sh $script serve",
+                "umask 077; exec '$script' serve",
             ).redirectErrorStream(false).start()
             val r = BufferedReader(InputStreamReader(p.inputStream, Charsets.UTF_8))
             val w = BufferedWriter(OutputStreamWriter(p.outputStream, Charsets.UTF_8))
@@ -175,7 +129,7 @@ class GatewayClient(
 
         private fun parseEnvelope(text: String, wrapGatewayError: Boolean = false): Any {
             val response = runCatching { JSONObject(text) }.getOrNull()
-                ?: throw IllegalStateException("网关未连接，请检查模块安装与 Root 授权。${text.take(160)}")
+                ?: throw IllegalStateException("网关未连接，请检查 Root 授权。${text.take(160)}")
             if (!response.optBoolean("ok")) {
                 val errText = response.optString("code") + " · " + response.optString("error")
                 val prefix = if (wrapGatewayError) GATEWAY_ERROR_PREFIX else ""

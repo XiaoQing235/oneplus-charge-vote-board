@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -232,81 +231,4 @@ func decodeRequest(b []byte) (request, error) {
 		return q, fault("invalid", err.Error())
 	}
 	return q, nil
-}
-
-func execute() (any, error) {
-	if len(os.Args) != 2 {
-		return nil, fault("invalid", "需要一个命令参数")
-	}
-	exe, e := os.Executable()
-	if e != nil {
-		return nil, e
-	}
-	d := device{"/", filepath.Dir(filepath.Dir(exe)), run}
-	cmd := os.Args[1]
-	if cmd == "serve" {
-		return nil, d.serve(os.Stdin, os.Stdout)
-	}
-	if cmd == "boot_resource" {
-		return nil, d.prepareResource(os.Getenv("PLR_RESOURCE_ID"))
-	}
-	if cmd == "boot_prepare" {
-		raw, e := readBytes(d.path(stateDir+"/boot/thermal.xml"), 512*1024)
-		if e != nil {
-			return nil, e
-		}
-		if e = d.validateXML([]byte(raw)); e != nil {
-			return nil, e
-		}
-		return nil, atomicFile(filepath.Join(d.module, ".thermal.stage"), []byte(raw))
-	}
-	if cmd == "boot_sync_mode" {
-		return nil, d.syncMode()
-	}
-	limit := int64(2 * 1024 * 1024)
-	if cmd == "stage_driver_file" {
-		limit = 48 * 1024 * 1024
-	}
-	b, e := io.ReadAll(io.LimitReader(os.Stdin, limit+1))
-	if e != nil {
-		return nil, e
-	}
-	if int64(len(b)) > limit {
-		return nil, fault("invalid", "输入超过大小限制")
-	}
-	q, e := decodeRequest(b)
-	if e != nil {
-		return nil, e
-	}
-	return d.api(cmd, q)
-}
-
-func main() {
-	if len(os.Args) == 2 && os.Args[1] == "serve" {
-		exe, e := os.Executable()
-		if e != nil {
-			fmt.Fprintln(os.Stderr, e)
-			os.Exit(1)
-		}
-		d := device{"/", filepath.Dir(filepath.Dir(exe)), run}
-		if e = d.serve(os.Stdin, os.Stdout); e != nil {
-			fmt.Fprintln(os.Stderr, e)
-			os.Exit(1)
-		}
-		return
-	}
-	v, e := execute()
-	if e != nil {
-		code := "io"
-		var f failure
-		if errors.As(e, &f) {
-			code = f.code
-		}
-		_ = json.NewEncoder(os.Stdout).Encode(object{"ok": false, "code": code, "error": e.Error()})
-		os.Exit(1)
-	}
-	if e = json.NewEncoder(os.Stdout).Encode(object{"ok": true, "data": v}); e != nil {
-		fmt.Fprintln(os.Stderr, e)
-		os.Exit(1)
-	}
 }

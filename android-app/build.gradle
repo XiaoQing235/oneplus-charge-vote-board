@@ -12,8 +12,8 @@ android {
         applicationId 'dev.chargeboard'
         minSdk 28
         targetSdk 34
-        versionCode 10
-        versionName '1.0.0'
+        versionCode 11
+        versionName '1.1.0'
     }
 
     buildFeatures {
@@ -34,6 +34,10 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ['**/libchargeboard.so']
+        }
         resources {
             excludes += '/META-INF/{AL2.0,LGPL2.1}'
         }
@@ -76,4 +80,14 @@ def prepareAssets = tasks.register('prepareBoardAssets') {
     }
 }
 android.sourceSets.main.assets.srcDir(boardAssets)
+def chargeNative = layout.buildDirectory.dir('generated/chargeNative')
+def prepareNative = tasks.register('prepareChargeNative', Exec) {
+    inputs.files(fileTree('../native'), fileTree('../gateway'), '../tools/build.py', '../reference/thermal-stock.xml')
+    outputs.dir(chargeNative)
+    workingDir '..'
+    commandLine 'python', 'tools/build.py'
+}
+android.sourceSets.main.jniLibs.srcDir(chargeNative.map { it.dir('jniLibs') })
+android.sourceSets.main.assets.srcDir(chargeNative.map { it.dir('assets') })
+tasks.named('preBuild').configure { dependsOn prepareNative }
 tasks.named('preBuild').configure { dependsOn prepareAssets }
