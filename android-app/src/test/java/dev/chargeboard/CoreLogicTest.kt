@@ -4,6 +4,9 @@ import dev.chargeboard.gateway.HardwareRepo
 import dev.chargeboard.gateway.CHG_BASE
 import dev.chargeboard.gateway.USB_BASE
 import dev.chargeboard.gateway.jsonObj
+import dev.chargeboard.gateway.BootStatus
+import dev.chargeboard.gateway.SlotStatus
+import dev.chargeboard.gateway.loadedDriver
 import dev.chargeboard.gateway.TelemetrySnapshot
 import dev.chargeboard.gateway.VotableInfo
 import dev.chargeboard.rules.ActionType
@@ -17,6 +20,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoreLogicTest {
+    @Test
+    fun bootChoiceDoesNotImplyLoadedDriver() {
+        assertFalse(BootStatus(staged = 11).usable)
+        assertFalse(BootStatus(installed = 10, removing = true).usable)
+        assertTrue(BootStatus(installed = 10).usable)
+        val requested = SlotStatus(driverRequested = "led", driverId = "538fb0eda58d371f55a45b36d9de45d406638040")
+        assertEquals(".705 原厂", requested.loadedDriver)
+        assertTrue(requested.copy(driverId = "523cea8b43f39a2f79c4dcab29732ce049062d23").loadedDriver.contains("PPS"))
+    }
 
     @Test
     fun chargingDashboardDecodesDriverReadings() {

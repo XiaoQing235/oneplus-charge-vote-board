@@ -11,6 +11,8 @@ import dev.chargeboard.gateway.Capabilities
 import dev.chargeboard.gateway.CurveBranch
 import dev.chargeboard.gateway.DirEntry
 import dev.chargeboard.gateway.GatewayClient
+import dev.chargeboard.gateway.BootHelper
+import dev.chargeboard.gateway.BootStatus
 import dev.chargeboard.gateway.HardwareRepo
 import dev.chargeboard.gateway.HealthMetric
 import dev.chargeboard.gateway.PinnedControl
@@ -52,6 +54,67 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("board", Context.MODE_PRIVATE)
     private val thermalPrefs = app.getSharedPreferences("thermal", Context.MODE_PRIVATE)
     val gateway = GatewayClient(app)
+    private val _boot = MutableStateFlow<BootStatus?>(null)
+    val boot = _boot.asStateFlow()
+    private val _bootBusy = MutableStateFlow(false)
+    val bootBusy = _bootBusy.asStateFlow()
+    private val _bootMessage = MutableStateFlow("")
+    val bootMessage = _bootMessage.asStateFlow()
+
+    fun refreshBoot() = bootTask { }
+
+    private fun bootTask(action: (BootStatus) -> Unit) {
+        if (!_bootBusy.compareAndSet(false, true)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _bootMessage.value = ""
+                val current = BootHelper.inspect()
+                _boot.value = current
+                action(current)
+            } catch (e: Exception) {
+                _bootMessage.value = e.message ?: "读取组件状态失败"
+            } finally {
+                _bootBusy.value = false
+            }
+        }
+    }
+
+    fun manageBoot(remove: Boolean) {
+        val title = if (remove) "卸载开机组件" else "安装或更新开机组件"
+        _pendingConfirm.value = PendingWriteConfirmation(title,
+            if (remove) "先将下次驱动设为原厂，再由 KernelSU 标记卸载。重启后停止开机挂载。保留的暂存配置可能在重装组件后重新生效。"
+            else "由 KernelSU 安装内置组件，保留已有驱动选择与暂存配置。重启后生效。",
+            onConfirm = {
+                bootTask { before ->
+                    check(before.ksu && before.staged == 0 && !before.removing) { "请检查 KernelSU 或待重启操作" }
+                    if (remove) {
+                        check(before.installed > 0)
+                        gateway.call("stage_driver", jsonObj("value" to "stock"))
+                        _bootMessage.value = "下次启动已选择原厂驱动"
+                        BootHelper.remove()
+                    } else {
+                        check(before.installed <= BootHelper.VERSION) { "不支持降级开机组件" }
+                        BootHelper.install(getApplication<Application>())
+                    }
+                    val after = BootHelper.inspect()
+                    _boot.value = after
+                    sampleNow(true)
+                    check(if (remove) after.removing || after.installed == 0
+                          else after.staged == BootHelper.VERSION || after.installed == BootHelper.VERSION) {
+                        "KernelSU 已返回，未能核实结果，请刷新状态"
+                    }
+                    _bootMessage.value = "操作已核实，请手动重启"
+                }
+            })
+    }
+
+    private fun checkBoot(driver: Boolean) {
+        check(!_bootBusy.value) { "组件操作进行中" }
+        val info = BootHelper.inspect()
+        _boot.value = info
+        check(info.usable) { "请先在「策略」安装并启用开机组件，重启后再试" }
+        if (driver) check(info.preinit) { "KernelSU preinit 不可用" }
+    }
 
     private val _capabilities = MutableStateFlow(Capabilities())
     val capabilities = _capabilities.asStateFlow()
@@ -361,7 +424,12 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         val exec: () -> Unit = {
             viewModelScope.launch(Dispatchers.IO) {
-                val res = runCatching { gateway.call(op, payload) }
+                val res = runCatching {
+                    if (op.startsWith("stage_") && !(op == "stage_driver" && payload.optString("value") == "stock")) {
+                        checkBoot(op == "stage_driver")
+                    }
+                    gateway.call(op, payload)
+                }
                 res.onSuccess { data ->
                     if (onResult != null) {
                         withContext(Dispatchers.Main) { onResult(data) }
@@ -478,7 +546,8 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     fun importDeviceThermal(source: String, presetName: String) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val xml = gateway.call("read_thermal", jsonObj("name" to source)).toString()
+                val xml = if (source == "stock") stockThermalXml()
+                    else gateway.call("read_thermal", jsonObj("name" to source)).toString()
                 ThermalParser.parse(xml)
                 var name = presetName
                 var n = 2
@@ -522,7 +591,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     fun stageDriverMode(mode: String) {
         val label = when (mode) {
             "stock" -> "原厂驱动"
-            "led" -> "内置去亮屏限流驱动 (.705)"
+            "led" -> ".705 有线与 PPS 亮屏补丁（不修改 UFCS 限流）"
             else -> "自定义 EROFS 驱动"
         }
         callOp(
@@ -538,6 +607,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
             emitMessage("正在校验自定义 EROFS 镜像与内核 vermagic…")
             val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
             runCatching {
+                checkBoot(true)
                 gateway.call("stage_driver_file", jsonObj("value" to b64, "activate" to activate), writeChannelHint = true)
             }.onSuccess {
                 emitMessage(if (activate) "自定义驱动已验证并设为下次开机生效" else "自定义驱动已导入并验证通过")

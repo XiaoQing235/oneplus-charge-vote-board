@@ -55,6 +55,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import dev.chargeboard.gateway.BootHelper
+import dev.chargeboard.gateway.loadedDriver
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +93,10 @@ fun ThermalScreen(
     val presets by vm.thermalPresets.collectAsState()
     val resources by vm.resources.collectAsState()
     val semantic = LocalSemanticColors.current
+    val boot by vm.boot.collectAsState()
+    val busy by vm.bootBusy.collectAsState()
+    val message by vm.bootMessage.collectAsState()
+    LaunchedEffect(vm) { vm.refreshBoot() }
 
     val presetNames = remember(presets) { presets.keys.toList() }
     var selectedPreset by remember(presetNames) {
@@ -130,17 +137,31 @@ fun ThermalScreen(
         item {
             val sl = snap.slots
             TonalCard(
-                title = "开机槽位与内核驱动",
-                subtitle = "重启生效的只读覆盖状态（含防变砖自动隔离）",
+                title = "开机组件与驱动",
+                subtitle = boot?.summary ?: "组件状态未知",
                 icon = Icons.Rounded.Memory,
                 trailing = {
-                    if (sl.hasQuarantine) {
-                        StatusPill("存在隔离", semantic.dangerContainer, semantic.onDangerContainer)
-                    } else {
-                        StatusPill("安全", semantic.okContainer, semantic.onOkContainer)
-                    }
+                    TextButton(enabled = !busy, onClick = { vm.refreshBoot(); vm.sampleNow(true) }) { Text("刷新") }
                 },
             ) {
+                if (busy) Text("正在处理…")
+                if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
+                boot?.let { state ->
+                    Text("内置 #${BootHelper.VERSION} · preinit ${if (state.preinit) "可用" else "不可用"}",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (state.ksu && state.staged == 0 && !state.removing) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.installed < BootHelper.VERSION) {
+                                FilledTonalButton(enabled = !busy, onClick = { vm.manageBoot(false) }) {
+                                    Text(if (state.installed == 0) "安装开机组件" else "更新开机组件")
+                                }
+                            }
+                            if (state.installed > 0) {
+                                OutlinedButton(enabled = !busy, onClick = { vm.manageBoot(true) }) { Text("卸载组件") }
+                            }
+                        }
+                    }
+                }
                 if (sl.hasQuarantine) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -169,9 +190,9 @@ fun ThermalScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     MetricTile(
-                        label = "当前驱动 build-id",
-                        value = sl.driverId ?: "—",
-                        subvalue = "下次开机: ${sl.driverRequested ?: "stock"}",
+                        label = "当前加载 · Build ID",
+                        value = sl.loadedDriver,
+                        subvalue = sl.driverId,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     MetricTile(
@@ -182,12 +203,15 @@ fun ThermalScreen(
                     )
                 }
 
-                val modes = listOf("stock" to "原厂驱动", "led" to ".705 去亮屏", "custom" to "自定义")
+                Text("下次启动", style = MaterialTheme.typography.titleSmall)
+                val modes = listOf("stock" to "原厂驱动", "led" to ".705 有线 / PPS", "custom" to "自定义")
                 val curMode = sl.driverRequested ?: "stock"
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     modes.forEachIndexed { idx, (code, label) ->
                         SegmentedButton(
                             selected = curMode == code,
+                            enabled = !busy && boot?.usable == true && (code == "stock" ||
+                                (boot?.preinit == true && (if (code == "led") boot?.ledReady == true else sl.customReady))),
                             onClick = { vm.stageDriverMode(code) },
                             shape = SegmentedButtonDefaults.itemShape(idx, modes.size),
                             label = { Text(label) },
@@ -196,7 +220,7 @@ fun ThermalScreen(
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(onClick = onPickCustomDriver) {
+                    FilledTonalButton(enabled = !busy && boot?.usable == true && boot?.preinit == true, onClick = onPickCustomDriver) {
                         Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("导入自定义 .erofs")

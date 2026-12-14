@@ -1,11 +1,10 @@
 # Charge Vote Board 硬件网关协议 v4
 
-底座版本 `1.0.0`，协议版本 `4`（`compatibleProtocols: [2, 3, 4]`），向下兼容 v2/v3 单次调用接口。
+内置网关版本 `1.1.0`，协议版本 `4`。
 
 ## 传输模式
 
-1. **常驻 NDJSON 管道模式（推荐，v4 新增）**：
-   客户端通过 `su -c "exec /system/bin/sh /data/adb/modules/plr_screen_charge/bin/gateway.sh serve"` 建立持久进程管道。每行发送一条 UTF-8 JSON：
+客户端以 Root 权限运行 APK 内置的 `libchargeboard.so serve`，通过常驻 NDJSON 管道交换消息。
    ```json
    {"id": 1, "cmd": "read_batch", "data": {"keys": ["/sys/class/power_supply/battery/capacity"]}}
    ```
@@ -14,8 +13,7 @@
    {"id": 1, "ok": true, "data": {"/sys/class/power_supply/battery/capacity": {"value": "82"}}}
    ```
    所有写命令在网关内部自动获取同一把排他 `flock` 文件锁（`/data/adb/plr_charge/gateway.lock`，等待上限 2 秒）。关闭 stdin 即自然退出，无系统后台常驻进程。
-2. **单次调用模式（v2/v3 兼容）**：
-   `/system/bin/sh /data/adb/modules/plr_screen_charge/bin/gateway.sh COMMAND`，stdin 传入 JSON，stdout 返回 `{"ok":true,"data":...}` 或 `{"ok":false,"code":"...","error":"..."}`。
+开机组件只处理驱动和配置挂载，不提供交互式网关。
 
 ## 权限与安全边界
 
