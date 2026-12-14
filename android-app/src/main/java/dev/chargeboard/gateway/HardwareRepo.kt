@@ -270,7 +270,7 @@ object HardwareRepo {
             adapterPower = c.optStringOrNull("adapter_power"),
             cpaPower = c.optStringOrNull("cpa_power"),
             voocIng = c.optInt("voocchg_ing", 0) != 0,
-            ppsIng = c.optInt("ppschg_ing", 0) != 0,
+            fastChargeClass = c.optIntOrNull("ppschg_ing"),
             coolDown = c.optIntOrNull("cool_down"),
             chgUpLimit = c.optStringOrNull("chg_up_limit"),
             slowChgEn = c.optStringOrNull("slow_chg_en"),
@@ -320,11 +320,15 @@ object HardwareRepo {
             CHG_BASE + "battery/ppschg_ing",
         )
         val batchRes = client.call("read_batch", jsonObj("keys" to JSONArray(keys))) as JSONObject
+        val votes = runCatching { client.call("votables") as JSONObject }.getOrNull()
+        return parseFastTelemetry(batchRes, votes, base, start)
+    }
+
+    internal fun parseFastTelemetry(batchRes: JSONObject, votRaw: JSONObject?, base: TelemetrySnapshot, start: Long): TelemetrySnapshot {
         fun str(k: String): String? = batchRes.child(k).optStringOrNull("value")
         fun lng(k: String): Long? = str(k)?.toLongOrNull()
         fun intVal(k: String): Int? = str(k)?.toIntOrNull()
 
-        val votRaw = runCatching { client.call("votables") as JSONObject }.getOrNull()
         val groups = linkedMapOf<String, VotableInfo>()
         val forced = linkedMapOf<String, Int>()
         if (votRaw != null) {
@@ -359,7 +363,7 @@ object HardwareRepo {
             adapterPower = str(CHG_BASE + "common/adapter_power"),
             cpaPower = str(CHG_BASE + "common/cpa_power"),
             voocIng = intVal(CHG_BASE + "battery/voocchg_ing") == 1,
-            ppsIng = intVal(CHG_BASE + "battery/ppschg_ing") == 1,
+            fastChargeClass = intVal(CHG_BASE + "battery/ppschg_ing"),
             coolDown = intVal(CHG_BASE + "battery/cool_down"),
             chgUpLimit = str(CHG_BASE + "common/chg_up_limit"),
             slowChgEn = str(CHG_BASE + "battery/slow_chg_en"),

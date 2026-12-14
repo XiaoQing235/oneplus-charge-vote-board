@@ -92,7 +92,7 @@ data class TelemetrySnapshot(
     val adapterPower: String? = null,
     val cpaPower: String? = null,
     val voocIng: Boolean = false,
-    val ppsIng: Boolean = false,
+    val fastChargeClass: Int? = null,
     val coolDown: Int? = null,
     val chgUpLimit: String? = null,
     val slowChgEn: String? = null,
@@ -160,8 +160,6 @@ data class TelemetrySnapshot(
         get() {
             val raw = protocolType?.trim().orEmpty()
             return when {
-                voocIng -> if (raw == "1") "VOOC" else "SUPERVOOC"
-                ppsIng -> "PPS"
                 raw == "1" -> "VOOC"
                 raw == "2" -> "SUPERVOOC"
                 raw == "3" -> "USB PD"
@@ -169,24 +167,14 @@ data class TelemetrySnapshot(
                 raw == "5" -> "PPS"
                 raw == "6" -> "UFCS"
                 raw == "7" -> "PE 2.0"
-                raw.isEmpty() || raw == "0" || raw.equals("none", true) || raw.equals("unknown", true) ->
-                    if (usbOnline) selectedUsbType ?: "USB" else "未充电"
-                raw.toIntOrNull() != null -> "未知协议（$raw）"
-                else -> raw
-            }
-        }
-
-    // Existing rules can write hardware. Keep their matching inputs independent of UI labels.
-    val protocolRuleValue: String
-        get() {
-            val raw = protocolType?.trim().orEmpty()
-            return when {
+                raw.toIntOrNull() != null && raw != "0" -> "未知协议（$raw）"
+                raw.isNotEmpty() && raw != "0" && !raw.equals("none", true) && !raw.equals("unknown", true) -> raw
                 voocIng -> "SUPERVOOC"
-                ppsIng -> "PPS"
-                raw.isNotEmpty() && raw != "0" && !raw.equals("none", true) -> raw
-                !usbType.isNullOrBlank() -> usbType
-                usbOnline -> "USB"
-                else -> "未充电"
+                !usbOnline -> "未充电"
+                fastChargeClass == 1 || fastChargeClass == 2 -> "PPS"
+                fastChargeClass == 3 || fastChargeClass == 4 -> "UFCS"
+                fastChargeClass == 5 || fastChargeClass == 6 -> "SUPERVOOC"
+                else -> selectedUsbType ?: "USB"
             }
         }
 }

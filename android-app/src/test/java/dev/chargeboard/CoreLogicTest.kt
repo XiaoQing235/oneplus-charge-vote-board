@@ -1,6 +1,9 @@
 package dev.chargeboard
 
 import dev.chargeboard.gateway.HardwareRepo
+import dev.chargeboard.gateway.CHG_BASE
+import dev.chargeboard.gateway.USB_BASE
+import dev.chargeboard.gateway.jsonObj
 import dev.chargeboard.gateway.TelemetrySnapshot
 import dev.chargeboard.gateway.VotableInfo
 import dev.chargeboard.rules.ActionType
@@ -23,13 +26,12 @@ class CoreLogicTest {
             usbVoltageUv = 9_190_000, batteryVoltageUv = 4_164_000, batteryCurrentMa = -18_093,
         )
         assertEquals("UFCS", ufcs.activeProtocolLabel)
-        assertEquals("6", ufcs.protocolRuleValue)
         assertEquals("C", ufcs.selectedUsbType)
         assertEquals("100 W", ufcs.adapterWattsLabel)
         assertEquals(75.34, ufcs.netWatts, 0.01)
         assertTrue(ufcs.usbWatts.isNaN())
         assertEquals(0.0, ufcs.copy(batteryCurrentMa = 0).usbWatts, 0.0)
-        val pps = ufcs.copy(ppsIng = true, batteryVoltageUv = 4_241_000, batteryCurrentMa = -12_290)
+        val pps = ufcs.copy(protocolType = "5", fastChargeClass = 2, batteryVoltageUv = 4_241_000, batteryCurrentMa = -12_290)
         assertEquals("PPS", pps.activeProtocolLabel)
         assertEquals(52.12, pps.netWatts, 0.01)
         assertEquals("7.5 W", pps.copy(adapterPower = "7500").adapterWattsLabel)
@@ -38,6 +40,30 @@ class CoreLogicTest {
         assertEquals("USB", usb.copy(usbType = "[Unknown] SDP DCP").activeProtocolLabel)
         assertEquals("DCP", usb.copy(usbType = "DCP").activeProtocolLabel)
         assertEquals("未充电", usb.copy(usbOnline = false).activeProtocolLabel)
+    }
+
+    @Test
+    fun protocolClassificationAgreesAcrossRefreshAndRules() {
+        val rule = RuleItem(id = "test", name = "protocol", enabled = true,
+            conditionType = ConditionType.PROTOCOL_MATCH, actionType = ActionType.MMI_PAUSE)
+        for ((type, code, label) in listOf(Triple("6", 3, "UFCS"), Triple("6", 4, "UFCS"),
+            Triple("6", 1, "UFCS"), Triple("5", 2, "PPS"), Triple("0", 1, "PPS"),
+            Triple("0", 4, "UFCS"))) {
+            val full = HardwareRepo.parseSnapshot(jsonObj("control" to jsonObj("protocol_type" to type,
+                "ppschg_ing" to code), "usb" to jsonObj("online" to 1)))
+            val fast = HardwareRepo.parseFastTelemetry(jsonObj(
+                USB_BASE + "online" to jsonObj("value" to "1"),
+                CHG_BASE + "common/protocol_type" to jsonObj("value" to type),
+                CHG_BASE + "battery/ppschg_ing" to jsonObj("value" to code)), null, TelemetrySnapshot(), 0)
+            for (snap in listOf(full, fast)) {
+                assertEquals(label, snap.activeProtocolLabel)
+                for (query in listOf("PPS", "UFCS", "6")) {
+                    val result = RuleEngine.evaluate(listOf(rule.copy(protocolQuery = query)), snap.copy(mmiEnable = true),
+                        emptyMap(), true, true, false, true, 12)
+                    assertEquals(query == label || query == type, result.commands.isNotEmpty())
+                }
+            }
+        }
     }
 
     @Test

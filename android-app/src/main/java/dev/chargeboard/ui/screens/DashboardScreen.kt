@@ -164,6 +164,7 @@ private fun ChargingOverview(snap: TelemetrySnapshot) {
             if (snap.efficiencyPct.isFinite()) Reading("净功率 / 输入", "%.0f%%".format(snap.efficiencyPct))
             Reading("USB 类型", snap.selectedUsbType ?: "未识别")
             Reading("协议上报码", snap.protocolType ?: "—")
+            Reading("快充分类码", snap.fastChargeClass?.toString() ?: "—")
             Reading("热控场景", snap.policyCategory ?: "—")
             Reading("场景档 / 策略档", "G${snap.policyGear ?: "—"}  ·  ${snap.policyCharge ?: "—"}")
             Reading("CoolDown", snap.coolDown?.toString() ?: "—")
