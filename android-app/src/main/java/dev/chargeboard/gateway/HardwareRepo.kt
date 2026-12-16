@@ -307,6 +307,9 @@ object HardwareRepo {
             mmiEnable = c.optIntOrNull("mmi_charging_enable")?.let { it != 0 },
             otgSwitch = c.optIntOrNull("otg_switch")?.let { it != 0 },
             plcRaw = c.optStringOrNull("plc"),
+            path = PathReadings.parse(JSONObject().also { out ->
+                PathReadings.keys.forEach { key -> out.put(key, jsonObj("value" to c.optStringOrNull(key.substringAfterLast('/')))) }
+            }),
             notifyCode = c.optStringOrNull("battery_notify_code")?.let { runCatching { java.lang.Long.decode(it) }.getOrNull() } ?: 0L,
             policyCategory = p.optStringOrNull("category"),
             policyGear = p.optIntOrNull("gear"),
@@ -348,9 +351,9 @@ object HardwareRepo {
             CHG_BASE + "common/cpa_power",
             CHG_BASE + "battery/voocchg_ing",
             CHG_BASE + "battery/ppschg_ing",
-        )
+        ) + PathReadings.keys
         val batchRes = client.call("read_batch", jsonObj("keys" to JSONArray(keys))) as JSONObject
-        val votes = runCatching { client.call("votables") as JSONObject }.getOrNull()
+        val votes = runCatching { client.call("votables", jsonObj("detail" to true)) as JSONObject }.getOrNull()
         return parseFastTelemetry(batchRes, votes, base, start)
     }
 
@@ -367,9 +370,6 @@ object HardwareRepo {
                 groups[k] = info
                 if (info.forceActive && info.forceVal != null) forced[k] = info.forceVal
             }
-        } else {
-            groups.putAll(base.groups)
-            forced.putAll(base.forced)
         }
 
         val notifyRaw = str(CHG_BASE + "battery/battery_notify_code")
@@ -400,6 +400,7 @@ object HardwareRepo {
             mmiEnable = intVal(CHG_BASE + "battery/mmi_charging_enable")?.let { it != 0 },
             otgSwitch = intVal(CHG_BASE + "usb/otg_switch")?.let { it != 0 },
             plcRaw = str(CHG_BASE + "common/plc"),
+            path = PathReadings.parse(batchRes),
             notifyCode = notify,
             groups = groups,
             forced = forced,

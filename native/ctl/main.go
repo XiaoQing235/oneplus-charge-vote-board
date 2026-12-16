@@ -171,7 +171,7 @@ func (d device) snapshot() object {
 	}
 	u["usb_type"] = d.read(supply + "usb/usb_type")
 	control := object{}
-	for _, p := range strings.Fields("usb/otg_switch battery/battery_notify_code common/chg_up_limit battery/mmi_charging_enable battery/slow_chg_en battery/cool_down common/plc common/protocol_type common/adapter_power common/cpa_power battery/voocchg_ing battery/ppschg_ing") {
+	for _, p := range strings.Fields("usb/otg_switch battery/battery_notify_code common/chg_up_limit battery/mmi_charging_enable battery/slow_chg_en battery/cool_down common/plc common/protocol_type common/adapter_power common/cpa_power common/device_power common/ui_power usb/usbtemp_volt_l usb/usbtemp_volt_r usb/typec_cc_orientation usb/usbtemp_l usb/usbtemp_r battery/voocchg_ing battery/ppschg_ing") {
 		control[filepath.Base(p)] = d.read(class + p)
 	}
 	groups := map[string]object{}

@@ -15,6 +15,8 @@ import dev.chargeboard.gateway.BootHelper
 import dev.chargeboard.gateway.BootStatus
 import dev.chargeboard.gateway.ChargeHistory
 import dev.chargeboard.gateway.HardwareRepo
+import dev.chargeboard.gateway.LinkMonitor
+import dev.chargeboard.gateway.LinkState
 import dev.chargeboard.gateway.HealthMetric
 import dev.chargeboard.gateway.PinnedControl
 import dev.chargeboard.gateway.PowerSample
@@ -122,6 +124,10 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _snapshot = MutableStateFlow(TelemetrySnapshot())
     val snapshot = _snapshot.asStateFlow()
+
+    private val monitor = LinkMonitor()
+    private val _link = MutableStateFlow(LinkState())
+    val link = _link.asStateFlow()
 
     private val _history = MutableStateFlow<List<PowerSample>>(emptyList())
     val history = _history.asStateFlow()
@@ -302,7 +308,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
                 val parsed = HardwareRepo.parseSnapshot(raw)
                 // Also pull all votables on protocol v4 so Dashboard & Workshop have the complete set.
                 if (cap.protocolVersion >= 4) {
-                    val allVot = runCatching { gateway.call("votables") as JSONObject }.getOrNull()
+                    val allVot = runCatching { gateway.call("votables", jsonObj("detail" to true)) as JSONObject }.getOrNull()
                     if (allVot != null) {
                         val merged = linkedMapOf<String, VotableInfo>()
                         for (k in allVot.keys()) merged[k] = HardwareRepo.parseVotable(k, allVot.child(k))
@@ -317,6 +323,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         result.onSuccess { snap ->
             _connected.value = true
             _snapshot.value = snap
+            _link.value = monitor.poll(gateway, snap)
             val sample = PowerSample(snap.timestampMs, snap.netWatts, snap.usbWatts, snap.shellTempC, snap.capacity)
             val list = (_history.value + sample).takeLast(180)
             _history.value = list

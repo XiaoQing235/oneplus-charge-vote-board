@@ -58,6 +58,7 @@ import dev.chargeboard.gateway.VotableInfo
 import dev.chargeboard.gateway.jsonObj
 import dev.chargeboard.ui.components.CompactSliderControl
 import dev.chargeboard.gateway.TelemetrySnapshot
+import dev.chargeboard.gateway.currentGroup
 import dev.chargeboard.ui.components.PowerTrendChart
 import dev.chargeboard.ui.components.StatusPill
 import dev.chargeboard.ui.components.TonalCard
@@ -161,12 +162,7 @@ private fun ChargingOverview(snap: TelemetrySnapshot) {
             Reading("USB 类型", snap.selectedUsbType ?: "未识别")
             Reading("协议上报码", snap.protocolType ?: "—")
             Reading("快充分类码", snap.fastChargeClass?.toString() ?: "—")
-            val currentGroup = when (snap.activeProtocolLabel) {
-                "UFCS" -> "UFCS_CURR"
-                "PPS" -> "PPS_CURR"
-                "SUPERVOOC", "VOOC" -> "VOOC_CURR"
-                else -> "WIRED_FCC"
-            }
+            val currentGroup = snap.currentGroup
             snap.groups[currentGroup]?.let { group ->
                 Reading("电流投票组", currentGroup)
                 if (group.forceActive) {
@@ -184,7 +180,7 @@ private fun ChargingOverview(snap: TelemetrySnapshot) {
 }
 
 @Composable
-private fun Reading(label: String, value: String) {
+internal fun Reading(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
@@ -318,6 +314,11 @@ fun DashboardScreen(
             ) {
                 PowerTrendChart(samples = history)
             }
+        }
+
+        item(key = "path") {
+            val link by vm.link.collectAsState()
+            ChargingPathCard(snap, link)
         }
 
         // 4. Interactive Power Attribution (Clickable Votables)

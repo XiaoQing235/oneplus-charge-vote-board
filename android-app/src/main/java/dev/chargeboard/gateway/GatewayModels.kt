@@ -99,6 +99,7 @@ data class TelemetrySnapshot(
     val mmiEnable: Boolean? = null,
     val otgSwitch: Boolean? = null,
     val plcRaw: String? = null,
+    val path: PathReadings = PathReadings(),
     val notifyCode: Long = 0L,
     val policyCategory: String? = null,
     val policyGear: Int? = null,
