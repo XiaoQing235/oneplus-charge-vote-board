@@ -11,6 +11,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.COUIThemeColors
+import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
+import io.github.suqi8.coui.kmp.theme.ThemeController
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -69,71 +77,7 @@ private val DarkSemantic = SemanticColors(
 
 val LocalSemanticColors = staticCompositionLocalOf { LightSemantic }
 
-private val CrispLightScheme = lightColorScheme(
-    primary = Color(0xFF006B5E),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFB3F1E3),
-    onPrimaryContainer = Color(0xFF00201B),
-    secondary = Color(0xFF1A6585),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFC8E7FA),
-    onSecondaryContainer = Color(0xFF001E2C),
-    tertiary = Color(0xFF5E53A8),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE5DEFF),
-    onTertiaryContainer = Color(0xFF1A0E61),
-    error = Color(0xFFBA1A2D),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD9),
-    onErrorContainer = Color(0xFF410008),
-    background = Color(0xFFF3F8F6),
-    onBackground = Color(0xFF121D1B),
-    surface = Color(0xFFF3F8F6),
-    onSurface = Color(0xFF121D1B),
-    surfaceVariant = Color(0xFFDCE7E4),
-    onSurfaceVariant = Color(0xFF40504C),
-    outline = Color(0xFF70817C),
-    outlineVariant = Color(0xFFC3D2CE),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFECF4F2),
-    surfaceContainer = Color(0xFFE5EFEC),
-    surfaceContainerHigh = Color(0xFFDEEAE6),
-    surfaceContainerHighest = Color(0xFFD6E4E0),
-)
-
-private val CrispDarkScheme = darkColorScheme(
-    primary = Color(0xFF5CD9C3),
-    onPrimary = Color(0xFF003730),
-    primaryContainer = Color(0xFF005046),
-    onPrimaryContainer = Color(0xFFA9F5E5),
-    secondary = Color(0xFF8BCEEE),
-    onSecondary = Color(0xFF00344A),
-    secondaryContainer = Color(0xFF004C69),
-    onSecondaryContainer = Color(0xFFC8E7FA),
-    tertiary = Color(0xFFC8BFFF),
-    onTertiary = Color(0xFF2F2377),
-    tertiaryContainer = Color(0xFF463B8E),
-    onTertiaryContainer = Color(0xFFE5DEFF),
-    error = Color(0xFFFFB3B4),
-    onError = Color(0xFF680012),
-    errorContainer = Color(0xFF92001D),
-    onErrorContainer = Color(0xFFFFDAD9),
-    background = Color(0xFF0C1413),
-    onBackground = Color(0xFFDFEBE8),
-    surface = Color(0xFF0C1413),
-    onSurface = Color(0xFFDFEBE8),
-    surfaceVariant = Color(0xFF263330),
-    onSurfaceVariant = Color(0xFFB5C7C2),
-    outline = Color(0xFF81938E),
-    outlineVariant = Color(0xFF33423E),
-    surfaceContainerLowest = Color(0xFF080F0E),
-    surfaceContainerLow = Color(0xFF131D1B),
-    surfaceContainer = Color(0xFF182422),
-    surfaceContainerHigh = Color(0xFF202E2B),
-    surfaceContainerHighest = Color(0xFF283834),
-)
-
-val TabularFeature = "tnum"
+const val TabularFeature = "tnum"
 
 private val ChargeTypography = Typography(
     displaySmall = TextStyle(
@@ -162,7 +106,7 @@ private val ChargeTypography = Typography(
         letterSpacing = 0.1.sp,
     ),
     bodyMedium = TextStyle(
-        fontSize = 13.5.sp,
+        fontSize = 14.sp,
         lineHeight = 19.sp,
         fontWeight = FontWeight.Normal,
         fontFeatureSettings = TabularFeature,
@@ -179,13 +123,13 @@ private val ChargeTypography = Typography(
         fontWeight = FontWeight.Medium,
     ),
     labelMedium = TextStyle(
-        fontSize = 11.5.sp,
+        fontSize = 12.sp,
         lineHeight = 15.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = TabularFeature,
     ),
     labelSmall = TextStyle(
-        fontSize = 10.5.sp,
+        fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = TabularFeature,
@@ -211,19 +155,51 @@ fun ChargeBoardTheme(
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
-    val scheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        darkTheme -> CrispDarkScheme
-        else -> CrispLightScheme
+    val monet = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val controller = remember(monet, darkTheme) {
+        val colorMode = when {
+            monet && darkTheme -> ColorSchemeMode.MonetDark
+            monet -> ColorSchemeMode.MonetLight
+            darkTheme -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.Light
+        }
+        ThemeController(colorMode, themeColor = COUIThemeColors.GreenDefault)
+    }
+    val view = LocalView.current
+    SideEffect {
+        (context as? android.app.Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
     }
     val semantic = if (darkTheme) DarkSemantic else LightSemantic
-
-    CompositionLocalProvider(LocalSemanticColors provides semantic) {
-        MaterialTheme(
-            colorScheme = scheme,
-            typography = ChargeTypography,
-            content = content,
+    COUITheme(controller) {
+        // Share COUI surfaces and text contrast with the chart and telemetry renderers.
+        val colors = COUITheme.colorScheme
+        val palette = when {
+            monet && darkTheme -> dynamicDarkColorScheme(context)
+            monet -> dynamicLightColorScheme(context)
+            darkTheme -> darkColorScheme()
+            else -> lightColorScheme()
+        }
+        val scheme = palette.copy(
+            primary = colors.primary, onPrimary = colors.onPrimary,
+            primaryContainer = colors.containerThemeHalftone, onPrimaryContainer = colors.labelPrimary,
+            secondary = semantic.usb, secondaryContainer = semantic.usb.copy(alpha = .12f),
+            onSecondaryContainer = colors.labelPrimary, tertiary = semantic.accentViolet,
+            tertiaryContainer = semantic.accentViolet.copy(alpha = .12f), onTertiaryContainer = colors.labelPrimary,
+            error = semantic.danger, errorContainer = semantic.dangerContainer, onErrorContainer = semantic.onDangerContainer,
+            background = colors.backgroundWithCard, surface = colors.card,
+            surfaceContainerLowest = colors.card, surfaceContainerLow = colors.backgroundWithCard,
+            surfaceContainer = colors.fillSolid, surfaceContainerHigh = colors.container8,
+            surfaceContainerHighest = colors.container12, surfaceVariant = colors.fillThin,
+            onBackground = colors.labelPrimary, onSurface = colors.labelPrimary,
+            onSurfaceVariant = colors.labelPrimaryVariant, outlineVariant = colors.divider,
         )
+        CompositionLocalProvider(LocalSemanticColors provides semantic) {
+            MaterialTheme(colorScheme = scheme, typography = ChargeTypography, content = content)
+        }
     }
 }

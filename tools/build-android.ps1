@@ -18,7 +18,7 @@ try {
     betterleaks dir . --config .gitleaks.toml --redact --regex-engine stdlib --no-banner
     if ($LASTEXITCODE) { throw 'Source scan failed' }
     $apk = Get-ChildItem android-app/build/outputs/apk/debug -Filter '*.apk' -File | Select-Object -First 1
-    $tools = Join-Path $Sdk 'build-tools/34.0.0'
+    $tools = Join-Path $Sdk 'build-tools/37.0.0'
     & (Join-Path $tools 'apksigner.bat') verify --verbose $apk.FullName
     if ($LASTEXITCODE) { throw 'APK signature verification failed' }
     New-Item -ItemType Directory -Path dist -Force | Out-Null

@@ -1,12 +1,12 @@
 plugins {
-    id 'com.android.application' version '8.6.1'
-    id 'org.jetbrains.kotlin.android' version '2.0.21'
-    id 'org.jetbrains.kotlin.plugin.compose' version '2.0.21'
+    id 'com.android.application' version '9.3.1'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.4.10'
 }
 
 android {
-    namespace 'dev.chargeboard'
-    compileSdk 34
+    namespace = 'dev.chargeboard'
+    compileSdk = 37
+    buildToolsVersion = '37.0.0'
 
     defaultConfig {
         applicationId 'dev.chargeboard'
@@ -17,16 +17,12 @@ android {
     }
 
     buildFeatures {
-        compose true
+        compose = true
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = '17'
     }
 
     testOptions {
@@ -45,21 +41,17 @@ android {
 }
 
 dependencies {
-    implementation platform('androidx.compose:compose-bom:2024.10.01')
-    implementation 'androidx.compose.ui:ui'
-    implementation 'androidx.compose.ui:ui-graphics'
-    implementation 'androidx.compose.foundation:foundation'
-    implementation 'androidx.compose.animation:animation'
-    implementation 'androidx.compose.material3:material3'
-    implementation 'androidx.compose.material:material-icons-extended'
-
-    implementation 'androidx.activity:activity-compose:1.9.3'
-    implementation 'androidx.core:core-ktx:1.13.1'
-    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
-    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
-    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7'
-    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
-    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'io.github.suqi8.coui.kmp:coui-ui:2.1.0'
+    implementation 'io.github.suqi8.coui.kmp:coui-preference:2.1.0'
+    implementation 'io.github.suqi8.coui.kmp:coui-icons:2.1.0'
+    implementation 'androidx.compose.ui:ui:1.11.2'
+    implementation 'androidx.compose.foundation:foundation:1.11.2'
+    implementation 'androidx.compose.animation:animation:1.11.2'
+    implementation 'androidx.compose.material3:material3:1.4.0'
+    implementation 'androidx.compose.material:material-icons-extended:1.7.5'
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.core:core-ktx:1.18.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
@@ -79,7 +71,7 @@ def prepareAssets = tasks.register('prepareBoardAssets') {
         new File(out, 'curves.json').setText(data, 'UTF-8')
     }
 }
-android.sourceSets.main.assets.srcDir(boardAssets)
+android.sourceSets.main.assets.srcDir(boardAssets.get().asFile)
 def chargeNative = layout.buildDirectory.dir('generated/chargeNative')
 def prepareNative = tasks.register('prepareChargeNative', Exec) {
     inputs.files(fileTree('../native'), fileTree('../gateway'), '../tools/build.py', '../reference/thermal-stock.xml')
@@ -87,7 +79,7 @@ def prepareNative = tasks.register('prepareChargeNative', Exec) {
     workingDir '..'
     commandLine 'python', 'tools/build.py'
 }
-android.sourceSets.main.jniLibs.srcDir(chargeNative.map { it.dir('jniLibs') })
-android.sourceSets.main.assets.srcDir(chargeNative.map { it.dir('assets') })
+android.sourceSets.main.jniLibs.srcDir(chargeNative.get().dir('jniLibs').asFile)
+android.sourceSets.main.assets.srcDir(chargeNative.get().dir('assets').asFile)
 tasks.named('preBuild').configure { dependsOn prepareNative }
 tasks.named('preBuild').configure { dependsOn prepareAssets }
