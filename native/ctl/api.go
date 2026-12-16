@@ -37,7 +37,7 @@ func readBytes(p string, limit int64) (string, error) {
 }
 
 var commands = strings.Fields(
-	"read_dt getprop setprop dumpsys log dmesg_charge votables resources read_resource " +
+	"charge_curves read_dt getprop setprop dumpsys log dmesg_charge votables resources read_resource " +
 		"stage_resource clear_resource capabilities snapshot list_dir read_thermal read_batch inspect " +
 		"votable_detail journal clear_journal clear_quarantine force release release_all restore_all " +
 		"write write_raw batch stage_cfg clear_cfg profiles save_profile get_profile delete_profile " +
@@ -84,6 +84,8 @@ func (d device) api(cmd string, q request) (any, error) {
 		return d.capabilities(), nil
 	case "snapshot":
 		return d.snapshot(), nil
+	case "charge_curves":
+		return d.chargeCurves()
 	case "battery_history":
 		return d.batteryHistory()
 	case "votables":

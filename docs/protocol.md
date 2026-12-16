@@ -28,6 +28,7 @@
 | `ping` | `{}`（仅 `serve` 模式） | 返回 `"pong"`，用于管道握手与保活 |
 | `capabilities` | `{}` | 返回网关版本、协议版本、机型、固件、内核、常用域、开放根域、资源目录、投票组入口与命令集 |
 | `snapshot` | `{}` | 兼容聚合快照（电池/USB/控制节点/核心投票组/热控策略/槽位与隔离状态），优化为单次 `settings list` |
+| `charge_curves` | `{}` | 只读枚举设备树内已知的 UFCS、PPS、VOOC、SuperVOOC 策略，返回 `tables[{path, fields}]` 与 `skipped`。属性按大端 32 位整数解码，温度边界保留符号。 |
 | `battery_history` | `{}` | 只读最近三个厂商电池 CSV，按拔线或超过一分钟的断点分段。返回最近 20 段、合计最多 7200 条记录和跳过行数。 |
 | `votables` | 可选 `keys`、`detail` | 一次纯文件读取全部（或指定）`/proc/oplus-votable/*` 投票组状态，零子进程开销 |
 | `votable_detail` | `group` | 返回指定投票组完整 `status`、生效值与强制状态 |
