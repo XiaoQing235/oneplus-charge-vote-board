@@ -192,6 +192,7 @@ internal fun Reading(label: String, value: String) {
 fun DashboardScreen(
     vm: BoardViewModel,
     onExportJson: (String, String) -> Unit,
+    onRequestNotificationPerm: () -> Unit,
 ) {
     val snap by vm.snapshot.collectAsState()
     val history by vm.history.collectAsState()
@@ -316,7 +317,7 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "record") { TraceControls(vm) }
+        item(key = "record") { TraceControls(vm, onRequestNotificationPerm) }
 
         item(key = "path") {
             val link by vm.link.collectAsState()

@@ -124,7 +124,7 @@ data class TelemetrySnapshot(
 
     val efficiencyPct: Double
         get() = if (netWatts.isFinite() && usbWatts.isFinite() && usbWatts > 1.0 && netWatts > 0.0) {
-            (netWatts / usbWatts * 100.0).coerceIn(0.0, 100.0)
+            netWatts / usbWatts * 100.0
         } else Double.NaN
 
     val batteryVolts: Double? get() = batteryVoltageUv?.let { it / 1e6 }

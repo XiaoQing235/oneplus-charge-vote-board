@@ -171,9 +171,10 @@ class LinkMonitor {
                 state = LinkState()
                 return state
             }
-            startUptime = lastOffline?.coerceIn((uptime - 5000L).coerceAtLeast(0L), uptime) ?: uptime
+            val edge = lastOffline?.takeIf { uptime - it in 0L..5000L }
+            startUptime = edge ?: uptime
             state = LinkState(listOf(LinkEvent(now - (uptime - startUptime),
-                if (lastOffline != null) "检测到插线" else "开始观察 · 已在线")))
+                if (edge != null) "检测到插线" else "开始观察 · 已在线")))
             lastOnline = true
             nextPoll = 0
             lastLogMs = -1

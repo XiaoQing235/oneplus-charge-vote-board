@@ -335,7 +335,7 @@ private fun ChargeBoardApp(
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             Crossfade(targetState = selectedTab, label = "tab-switch") { tab ->
                 when (tab) {
-                    0 -> DashboardScreen(vm = vm, onExportJson = onExport)
+                    0 -> DashboardScreen(vm = vm, onExportJson = onExport, onRequestNotificationPerm = onRequestNotif)
                     1 -> ControlScreen(vm = vm)
                     2 -> ThermalScreen(
                         vm = vm,

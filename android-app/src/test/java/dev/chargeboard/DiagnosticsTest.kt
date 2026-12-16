@@ -46,6 +46,18 @@ class DiagnosticsTest {
         assertNull(HardwareRepo.parseFastTelemetry(JSONObject(), null, a, 0).path.uiMw)
     }
 
+    @Test fun foregroundResumeIsNotAPlugOrPowerEfficiencyClaim() {
+        val monitor = LinkMonitor()
+        monitor.observe(snap.copy(usbOnline = false), 1000) { "" }
+        val state = monitor.observe(snap, 16000) { cable }
+        assertTrue(state.events.first().label.contains("已在线"))
+        assertFalse(state.events.any { it.cable != null })
+        val skewed = snap.copy(usbVoltageUv = 10000000, usbCurrentUa = 1000000,
+            batteryVoltageUv = 4000000, batteryCurrentMa = -3000)
+        assertEquals(-2.0, skewed.inputDifferenceW!!, 0.001)
+        assertEquals(120.0, skewed.efficiencyPct, 0.001)
+    }
+
     @Test fun voterEvidenceAndForceAreDistinct() {
         val v = VotableInfo("UFCS_CURR", "IMP_VOTER", "Min", 3100, true, 2100,
             status = "UFCS_CURR: CABLE_MAX_VOTER: en=1 v=6100\nUFCS_CURR: IMP_VOTER: en=1 v=3100\nUFCS_CURR: TEST: en=0 v=0")

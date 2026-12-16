@@ -33,7 +33,7 @@ private fun energy(wh: Double?) = wh?.let { "%.3f Wh".format(it) } ?: "—"
 private fun value(n: Double?) = n?.let { "%.2f".format(it) } ?: "—"
 
 @Composable
-fun TraceControls(vm: BoardViewModel) {
+fun TraceControls(vm: BoardViewModel, requestNotification: () -> Unit) {
     val tracing by vm.tracing.collectAsState()
     val live by TraceRecorder.live.collectAsState()
     val warning by TraceRecorder.warning.collectAsState()
@@ -41,12 +41,15 @@ fun TraceControls(vm: BoardViewModel) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     TonalCard(
         title = "充电会话记录",
-        subtitle = if (!tracing) "按插拔分段 · 本机保留最近 20 段" else
-            live?.let { "记录中 · ${wallTime(it.id)} 开始" } ?: "已开启 · 等待供电或首帧",
-        trailing = { Switch(checked = tracing, onCheckedChange = vm::setTracing) },
+        subtitle = live?.let { (if (tracing) "记录中" else "规则记录中") + " · ${wallTime(it.id)} 开始" }
+            ?: if (tracing) "已开启 · 等待供电或首帧" else "按插拔分段 · 本机保留最近 20 段",
+        trailing = { Switch(checked = tracing, onCheckedChange = { enabled ->
+            if (enabled) requestNotification()
+            vm.setTracing(enabled)
+        }) },
     ) {
         Text("在「工坊 → 硬件浏览器」加入数值节点，在「档案」回放投票和异常。", style = MaterialTheme.typography.bodySmall)
-        if (warning.isNotBlank() && tracing) Text(warning, color = MaterialTheme.colorScheme.error)
+        if (warning.isNotBlank() && (tracing || live != null)) Text(warning, color = MaterialTheme.colorScheme.error)
         TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "实时曲线 · 自定义 ${nodes.size}/8") }
         if (expanded) {
             nodes.forEach { key ->
