@@ -1,6 +1,8 @@
 package dev.chargeboard.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,8 +12,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.curves.*
 import dev.chargeboard.gateway.*
@@ -19,6 +28,7 @@ import dev.chargeboard.ui.components.ActionTone
 import dev.chargeboard.ui.components.BoardButton
 import dev.chargeboard.ui.components.TonalCard
 import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.SegmentButton
 import io.github.suqi8.coui.kmp.basic.Slider
 
 @Composable
@@ -31,19 +41,19 @@ fun CurveCard(vm: BoardViewModel) {
     val detected = CurveLibrary.choose(tables, s)
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val branch = tables.find { it.id == chosen } ?: detected ?: tables.firstOrNull()
-    TonalCard(title = "多协议充电曲线", subtitle = "UFCS · PPS · SuperVOOC · VOOC",
+    TonalCard(title = "多协议充电曲线",
         trailing = { BoardButton(tone = ActionTone.Quiet, onClick = vm::scanCurves, enabled = status != "读取中…") { Text("读取本机") } }) {
         if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
-        if (device.isEmpty()) Text("内置 .705 的 UFCS 两套基线。其他协议由本机设备树提供。", style = MaterialTheme.typography.bodySmall)
+        if (device.isEmpty()) Text("内置 .705 的两套 UFCS 基线，可从本机读取其他协议。", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(selected = chosen == null, onClick = { chosen = null }, label = "跟随协议")
             tables.forEachIndexed { i, t ->
-                val label = if (t.path == null) "UFCS · ${t.adapter} 基线" else "${t.label} · 本机 ${i - stock.size + 1}"
+                val label = if (t.path == null) "${t.adapter}基线" else "${t.label} · 本机 ${i - stock.size + 1}"
                 Chip(selected = chosen == t.id, onClick = { chosen = t.id }, label = label)
             }
         }
         if (branch == null) return@TonalCard
-        if (chosen == null && detected == null) Text("没有唯一匹配的协议分支，以下仅供浏览。")
+        if (chosen == null && detected == null) Text("未匹配当前协议，正在浏览默认分支。", style = MaterialTheme.typography.bodySmall)
         Text("${branch.label} · ${branch.grid.size} × ${branch.grid.first().size} · 峰值 A",
             style = MaterialTheme.typography.titleMedium)
         branch.path?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
@@ -63,50 +73,42 @@ fun CurveCard(vm: BoardViewModel) {
 
 @Composable
 private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBranch>, live: Pair<Int, Int>?, snap: TelemetrySnapshot) {
-    var pinned by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val columns = b.grid.first().size
+    var pinnedIndex by rememberSaveable { mutableIntStateOf(-1) }
+    val pinned = pinnedIndex.takeIf { it >= 0 }?.let { it / columns to it % columns }
     val active = pinned ?: live ?: b.cells.first { b.steps(it).isNotEmpty() }
     val digest = remember(b) { b.fingerprint() }
     val drafts by vm.drafts.collectAsState()
     val limits = drafts[digest].orEmpty()
-    val colors = MaterialTheme.colorScheme
-    val max = remember(b) { b.cells.mapNotNull(b::peak).max().toFloat() }
-    if (!b.indexed) Text("缺少可核实的数值边界，按驱动分区名展示，停用自动定位。")
-    else {
-        Chip(selected = pinned == null, onClick = { pinned = null },
-            label = if (live == null) "当前读数缺失或超出表格" else "跟随电量与${if (b.tempType == 0) "电池温度" else "壳温"}")
-    }
-    val cellWidth = if (b.tempBoundsDeciC.isEmpty()) 136.dp else 88.dp
-    val rowWidth = if (b.socBounds.isEmpty()) 120.dp else 76.dp
-    Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("SOC", Modifier.width(rowWidth), style = MaterialTheme.typography.labelSmall)
-            b.grid.first().indices.forEach { j ->
-                Text(b.tempLabel(j), Modifier.width(cellWidth), style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        b.grid.forEachIndexed { i, row ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(b.rowLabel(i), Modifier.width(rowWidth), style = MaterialTheme.typography.labelMedium)
-                row.indices.forEach { j ->
-                    val cell = i to j
-                    val peak = limits[cell] ?: b.peak(cell)
-                    val chosen = active == cell
-                    Surface(onClick = { pinned = cell }, enabled = peak != null,
-                        modifier = Modifier.width(cellWidth).heightIn(min = 44.dp), shape = RoundedCornerShape(10.dp),
-                        color = if (chosen) colors.primary else lerp(colors.surfaceContainerLow, colors.primaryContainer, (peak ?: 0) / max),
-                        contentColor = if (chosen) colors.onPrimary else colors.onSurface,
-                        border = if (live == cell) BorderStroke(2.dp, colors.tertiary) else null) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(6.dp)) {
-                            Text(peak?.let { "%.2f".format(it / 1000.0) + if (cell in limits) "*" else "" } ?: "—", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
+    var enlarged by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (b.indexed) {
+            Chip(selected = pinned == null && live != null, onClick = { pinnedIndex = -1 },
+                enabled = live != null, label = if (live == null) "当前读数未匹配" else "定位当前格")
+        } else Text("按驱动分区名浏览", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.weight(1f))
+        BoardButton(tone = ActionTone.Quiet, onClick = { enlarged = !enlarged }) {
+            Text(if (enlarged) "适应宽度" else "放大矩阵")
         }
     }
+    Matrix(b, active, live, limits, enlarged) { (row, col) -> pinnedIndex = row * columns + col }
+    val peak = b.peak(active)
+    val limit = limits[active]
     Text("${b.rowLabel(active.first)} · ${b.tempLabel(active.second)} · ${b.steps(active).size} 级",
-        style = MaterialTheme.typography.titleSmall)
-    CurveEditor(vm, b, digest, active, limits)
+        style = MaterialTheme.typography.titleMedium)
+    Text(if (limit == null) "原厂峰值 $peak mA" else "原厂 $peak mA → 离线 $limit mA",
+        style = MaterialTheme.typography.bodyMedium)
+    if (limits.isNotEmpty()) Text("圆点标记 ${limits.size} 个离线修改，仅用于预演。", style = MaterialTheme.typography.bodySmall)
+    SegmentButton(listOf("台阶", "离线编辑", "协议对比"), section, { section = it }, Modifier.fillMaxWidth())
+    if (section == 1) {
+        CurveEditor(vm, b, digest, active, limits)
+        return
+    }
+    if (section == 2) {
+        ProtocolComparison(snap, tables)
+        return
+    }
     if (b.phy) Text("PHY 电流按每单位 100 mA 显示。时间和计数保留驱动原值。", style = MaterialTheme.typography.bodySmall)
     Column(Modifier.horizontalScroll(rememberScrollState())) {
         val header = if (b.phy) listOf("目标 mV", "目标 mA", "退出位", "目标时间", "计数")
@@ -138,7 +140,93 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
         }) { Text("校验所选格") }
         if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall)
     }
-    HorizontalDivider()
+}
+
+@Composable
+private fun Matrix(
+    b: CurveBranch, active: Pair<Int,Int>, live: Pair<Int,Int>?, limits: Limits,
+    enlarged: Boolean, select: (Pair<Int,Int>) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val max = remember(b) { b.cells.mapNotNull(b::peak).max().coerceAtLeast(1).toFloat() }
+    val count = b.grid.first().size
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    val rowWidth = (if (b.socBounds.isEmpty()) 96.dp else 43.dp) * scale
+    val gap = 3.dp
+    val height = (if (enlarged) 52.dp else 39.dp) * scale
+    val headerHeight = 32.dp * scale
+    fun shortTemp(j: Int) = b.tempLabel(j).removeSuffix("℃").replace(Regex("\\.0(?=–|$)"), "")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val minWidth = when {
+            b.tempBoundsDeciC.isEmpty() -> 136.dp
+            enlarged -> 80.dp
+            b.grid.first().indices.any { shortTemp(it).length > 5 } -> 62.dp
+            else -> 27.dp
+        } * scale
+        val width = maxOf(minWidth, (maxWidth - rowWidth - gap * count) / count)
+        val small = width < 35.dp * scale
+        LaunchedEffect(active, width, scroll.maxValue) {
+            if (scroll.maxValue != 0 && scroll.maxValue != Int.MAX_VALUE) {
+                val offset = (width + gap) * active.second + width / 2 - (maxWidth - rowWidth - gap) / 2
+                scroll.animateScrollTo(with(density) { offset.roundToPx() }.coerceIn(0, scroll.maxValue))
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Column(Modifier.width(rowWidth), verticalArrangement = Arrangement.spacedBy(gap)) {
+                Box(Modifier.height(headerHeight), contentAlignment = Alignment.CenterStart) {
+                    Text(if (b.indexed) "% / ℃" else "SOC", style = MaterialTheme.typography.labelSmall)
+                }
+                b.grid.indices.forEach { i ->
+                    Box(Modifier.height(height), contentAlignment = Alignment.CenterStart) {
+                        Text(b.rowLabel(i).removeSuffix("%"), style = MaterialTheme.typography.labelSmall,
+                            color = if (active.first == i) colors.primary else colors.onSurfaceVariant)
+                    }
+                }
+            }
+            Column(Modifier.horizontalScroll(scroll), verticalArrangement = Arrangement.spacedBy(gap)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    repeat(count) { j ->
+                        Box(Modifier.width(width).height(headerHeight), contentAlignment = Alignment.Center) {
+                            Text(if (small) shortTemp(j).replace("–", "\n–") else shortTemp(j),
+                                fontSize = if (small) 10.sp else 11.sp, lineHeight = 13.sp,
+                                textAlign = TextAlign.Center, maxLines = 2,
+                                color = if (active.second == j) colors.primary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+                b.grid.forEachIndexed { i, row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.indices.forEach { j ->
+                            val cell = i to j
+                            val value = limits[cell] ?: b.peak(cell)
+                            val current = active == cell
+                            val shape = RoundedCornerShape(8.dp)
+                            val fill = lerp(colors.surfaceContainerLow, colors.primary, .45f * ((value ?: 0) / max))
+                            val text = value?.let { "%.2f".format(it / 1000.0).trimEnd('0').trimEnd('.', ',') } ?: "—"
+                            val detail = "${b.rowLabel(i)} · ${b.tempLabel(j)} · $text A"
+                            Box(Modifier.size(width, height).clip(shape)
+                                .background(if (current) colors.primary else fill)
+                                .then(if (cell == live) Modifier.border(2.dp, colors.tertiary, shape) else Modifier)
+                                .semantics { contentDescription = detail; selected = current }
+                                .clickable(enabled = value != null) { select(cell) },
+                                contentAlignment = Alignment.Center) {
+                                Text(text, color = if (current) colors.onPrimary else colors.onSurface,
+                                    fontSize = if (small) 10.sp else 12.sp, maxLines = 1)
+                                if (cell in limits) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(5.dp)
+                                    .background(colors.tertiary, RoundedCornerShape(5.dp)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProtocolComparison(snap: TelemetrySnapshot, tables: List<CurveBranch>) {
     val soc = snap.capacity
     val shell = snap.shellTempC
     val battery = snap.batteryTempC

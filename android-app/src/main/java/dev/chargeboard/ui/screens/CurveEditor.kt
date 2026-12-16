@@ -1,8 +1,6 @@
 package dev.chargeboard.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,24 +23,16 @@ import java.util.Locale
 
 @Composable
 fun CurveEditor(vm: BoardViewModel, b: CurveBranch, digest: String, cell: Pair<Int,Int>, limits: Limits) {
-    var editing by rememberSaveable { mutableStateOf(false) }
     var preview by rememberSaveable { mutableStateOf(false) }
     val plans by vm.plans.collectAsState()
     val versions = plans.filter { it.table == b.id }
-    BoardButton(tone = ActionTone.Quiet, onClick = { editing = !editing }) {
-        Text(if (editing) "收起编辑器" else "离线编辑与预演 · ${limits.size} 格已改 · ${versions.size} 版")
-    }
-    if (limits.isNotEmpty()) Text("* 为离线上限。台阶表保留原始值，草稿不会写入手机充电控制。", style = MaterialTheme.typography.bodySmall)
-    if (!editing) return
-    var scope by remember { mutableStateOf(Area.CELL) }
+    Text("修改范围", style = MaterialTheme.typography.titleSmall)
+    var scope by rememberSaveable { mutableStateOf(Area.CELL) }
     var input by remember(cell, limits) { mutableStateOf((limits[cell] ?: b.peak(cell)).toString()) }
     var title by rememberSaveable { mutableStateOf("") }
     val limit = input.toIntOrNull()?.takeIf { it > 0 }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Area.entries.forEach { a ->
-            Chip(selected = scope == a, onClick = { scope = a }, label = a.label)
-        }
-    }
+    io.github.suqi8.coui.kmp.basic.SegmentButton(listOf("单格", "电量段", "温区", "整表"),
+        scope.ordinal, { scope = Area.entries[it] }, Modifier.fillMaxWidth())
     BoardField(value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth(),
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = limit == null,
         label = "电流上限 mA · 本格原值 ${b.peak(cell)}",
@@ -53,6 +43,7 @@ fun CurveEditor(vm: BoardViewModel, b: CurveBranch, digest: String, cell: Pair<I
         }
         BoardButton(onClick = { vm.setDraft(digest, b.edit(limits, cell, scope, null)) }) { Text("恢复${scope.label}") }
     }
+    Text("已保存版本 · ${versions.size}", style = MaterialTheme.typography.titleSmall)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         BoardField(value = title, onValueChange = { title = it.take(48) }, modifier = Modifier.weight(1f),
             singleLine = true, label = "版本名")
