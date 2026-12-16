@@ -29,6 +29,7 @@ import dev.chargeboard.gateway.jsonObj
 import dev.chargeboard.gateway.objects
 import dev.chargeboard.gateway.optStringOrNull
 import dev.chargeboard.history.*
+import dev.chargeboard.curves.*
 import dev.chargeboard.rules.RuleItem
 import dev.chargeboard.rules.RuleService
 import dev.chargeboard.thermal.ThermalParser
@@ -960,6 +961,37 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
                 HardwareRepo.parseHealth(raw)
             }.onSuccess { _healthMetrics.value = it }
                 .onFailure { emitMessage("读取电池健康失败: ${it.message}") }
+        }
+    }
+
+    private val _deviceCurves = MutableStateFlow<List<CurveBranch>>(emptyList())
+    val deviceCurves = _deviceCurves.asStateFlow()
+    private val _scanStatus = MutableStateFlow("")
+    val scanStatus = _scanStatus.asStateFlow()
+
+    fun scanCurves() {
+        if (_scanStatus.value == "读取中…") return
+        _scanStatus.value = "读取中…"
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { CurveLibrary.parse(gateway.call("charge_curves") as JSONObject) }
+                .onSuccess { result ->
+                    val hashes = JSONObject()
+                    result.branches.forEach { hashes.put(it.id, it.fingerprint()) }
+                    val previous = JSONObject(prefs.getString("curve_hashes", "{}") ?: "{}")
+                    val ids = (previous.keys().asSequence() + hashes.keys().asSequence()).distinct().toList()
+                    val changed = ids.filter { previous.optString(it) != hashes.optString(it) }
+                    val comparison = when {
+                        previous.length() == 0 -> "首次读取"
+                        changed.isEmpty() -> "与上次一致"
+                        else -> "与上次差异 ${changed.size} 项 · " + changed.joinToString { it.substringAfterLast('/') }
+                    }
+                    if (result.branches.isNotEmpty() && result.skipped == 0 && result.warnings.isEmpty())
+                        prefs.edit().putString("curve_hashes", hashes.toString()).apply()
+                    _deviceCurves.value = result.branches
+                    _scanStatus.value = (listOf("设备树 ${result.branches.size} 套 · $comparison") +
+                        listOfNotNull("跳过 ${result.skipped} 项".takeIf { result.skipped > 0 }) + result.warnings).joinToString("\n")
+                }
+                .onFailure { _scanStatus.value = "设备树读取失败 · ${it.message}" }
         }
     }
 

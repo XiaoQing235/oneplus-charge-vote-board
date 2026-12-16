@@ -532,7 +532,7 @@ object HardwareRepo {
         val j = (0 until branch.tempBoundsDeciC.size - 1).firstOrNull {
             deciC >= branch.tempBoundsDeciC[it] && deciC < branch.tempBoundsDeciC[it + 1]
         } ?: return null
-        return i to j
+        return (i to j).takeIf { !branch.grid.getOrNull(i)?.getOrNull(j).isNullOrEmpty() }
     }
 
     fun dtPathForCurveCell(branchId: String, socIdx: Int, tempIdx: Int): String {

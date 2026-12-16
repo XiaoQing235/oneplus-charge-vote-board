@@ -276,6 +276,7 @@ data class CurveTuple(
     val currentMa: Long,
     val flag: Long,
     val holdSec: Long,
+    val counter: Long? = null,
 )
 
 data class CurveBranch(
@@ -284,4 +285,10 @@ data class CurveBranch(
     val socBounds: List<Int>,
     val tempBoundsDeciC: List<Int>,
     val grid: List<List<List<CurveTuple>>>,
+    val protocol: String = "UFCS",
+    val adapter: String? = if (id == "oplus") "原厂" else "第三方",
+    val path: String? = null,
+    val rowNames: List<String> = emptyList(),
+    val columnNames: List<String> = emptyList(),
+    val tempType: Int = 1,
 )
