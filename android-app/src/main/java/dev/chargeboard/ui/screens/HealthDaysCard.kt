@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 fun HealthDaysCard(vm: BoardViewModel) {
     val gauge by vm.gauge.collectAsState()
     val days by vm.healthDays.collectAsState()
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     var period by rememberSaveable { mutableIntStateOf(30) }
     val trend = remember(days, period) {
         val start = LocalDate.now().minusDays(period.toLong() - 1)

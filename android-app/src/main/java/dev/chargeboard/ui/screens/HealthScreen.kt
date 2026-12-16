@@ -1,5 +1,7 @@
 package dev.chargeboard.ui.screens
 
+import dev.chargeboard.ui.BoardPage
+
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
@@ -48,20 +50,23 @@ import dev.chargeboard.ui.theme.LocalSemanticColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HealthScreen(vm: BoardViewModel) {
+internal fun HealthScreen(vm: BoardViewModel, page: BoardPage) {
     val metrics by vm.healthMetrics.collectAsState()
     val semantic = LocalSemanticColors.current
 
-    LaunchedEffect(Unit) { vm.loadHealth() }
+    LaunchedEffect(page) {
+        if (page == BoardPage.Trends || page == BoardPage.Battery) vm.loadHealth()
+        if (page == BoardPage.Vendor && vm.archive.value == null) vm.loadArchive()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "replay") { ReplayCard(vm) }
+        if (page == BoardPage.Replay) item(key = "replay") { ReplayCard(vm) }
 
-        item(key = "charge-history") {
+        if (page == BoardPage.Vendor) item(key = "charge-history") {
             val archive by vm.archive.collectAsState()
             val message by vm.archiveMessage.collectAsState()
             val sessions = archive?.sessions.orEmpty()
@@ -99,7 +104,7 @@ fun HealthScreen(vm: BoardViewModel) {
             }
         }
         // 1. Battery Health & Interface Telemetry Bento Grid
-        item {
+        if (page == BoardPage.Battery) item {
             TonalCard(
                 title = "电量计健康与接口档案",
                 subtitle = "电量计、循环次数、SOH、Type-C 热敏与故障码",
@@ -182,7 +187,7 @@ fun HealthScreen(vm: BoardViewModel) {
             }
         }
 
-        item(key = "health-days") { HealthDaysCard(vm) }
-        item(key = "curves") { CurveCard(vm) }
+        if (page == BoardPage.Trends) item(key = "health-days") { HealthDaysCard(vm) }
+        if (page == BoardPage.Curves) item(key = "curves") { CurveCard(vm) }
     }
 }

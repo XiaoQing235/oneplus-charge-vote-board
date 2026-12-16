@@ -429,7 +429,7 @@ fun VotableDetailSheet(
                 ) {
                     Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("固定到仪表盘")
+                    Text("固定到概览")
                 }
                 if (info.canVote && onVote != null) {
                     OutlinedButton(

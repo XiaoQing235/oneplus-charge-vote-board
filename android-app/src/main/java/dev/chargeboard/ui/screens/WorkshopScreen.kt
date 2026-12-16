@@ -1,5 +1,7 @@
 package dev.chargeboard.ui.screens
 
+import dev.chargeboard.ui.BoardPage
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,39 +90,7 @@ import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun WorkshopScreen(
-    vm: BoardViewModel,
-    onRequestNotificationPerm: () -> Unit,
-    onRequestOverlayPerm: () -> Boolean,
-    onExportText: (String, String) -> Unit,
-) {
-    var segment by remember { mutableIntStateOf(0) }
-    val segments = listOf("自动化规则", "面板与宏", "硬件浏览器")
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            segments.forEachIndexed { idx, label ->
-                SegmentedButton(
-                    selected = segment == idx,
-                    onClick = { segment = idx },
-                    shape = SegmentedButtonDefaults.itemShape(idx, segments.size),
-                    label = { Text(label) },
-                )
-            }
-        }
-        when (segment) {
-            0 -> AutomationSegment(vm, onRequestNotificationPerm, onRequestOverlayPerm)
-            1 -> PinsAndMacrosSegment(vm)
-            else -> HardwareBrowserSegment(vm, onExportText)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun AutomationSegment(
+internal fun AutomationSegment(
     vm: BoardViewModel,
     onRequestNotificationPerm: () -> Unit,
     onRequestOverlayPerm: () -> Boolean,
@@ -516,7 +486,7 @@ private fun RuleEditorSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PinsAndMacrosSegment(vm: BoardViewModel) {
+internal fun PinsAndMacrosSegment(vm: BoardViewModel) {
     val pins by vm.pinnedControls.collectAsState()
     var showMacroBuilder by remember { mutableStateOf(false) }
     var editingPin by remember { mutableStateOf<PinnedControl?>(null) }
@@ -528,7 +498,7 @@ private fun PinsAndMacrosSegment(vm: BoardViewModel) {
     ) {
         item {
             TonalCard(
-                title = "自定义仪表盘控件与事务宏",
+                title = "概览快捷控件与事务宏",
                 subtitle = "支持自动同步至 Root 侧 Profile（重装 App 不丢失）",
                 icon = Icons.Rounded.PushPin,
                 trailing = {
@@ -541,7 +511,7 @@ private fun PinsAndMacrosSegment(vm: BoardViewModel) {
             ) {
                 if (pins.isEmpty()) {
                     Text(
-                        "还没有固定的快捷控件。可在「仪表盘」投票组或右侧「硬件浏览器」中把任意节点或投票组固定到面板。",
+                        "还没有固定的快捷控件。在「功率归因」或「硬件浏览器」中将投票组或节点固定到概览。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -632,7 +602,7 @@ private fun PinsAndMacrosSegment(vm: BoardViewModel) {
                 Text("可视化事务宏编排器", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(macroName, { macroName = it }, label = { Text("宏名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (candidates.isEmpty()) {
-                    Text("请先在「硬件浏览器」或「仪表盘」固定至少一个非命令型控件，再在此组合为事务宏。", style = MaterialTheme.typography.bodySmall)
+                    Text("请先在「硬件浏览器」或「功率归因」固定至少一个非命令型控件，再在此组合为事务宏。", style = MaterialTheme.typography.bodySmall)
                 } else {
                     OutlinedTextField(stepVal, { stepVal = it }, label = { Text("下一步拟写入的值") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("点击下方已固定控件追加步骤：", style = MaterialTheme.typography.labelMedium)
@@ -679,8 +649,9 @@ private fun PinsAndMacrosSegment(vm: BoardViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun HardwareBrowserSegment(
+internal fun HardwareBrowserSegment(
     vm: BoardViewModel,
+    page: BoardPage,
     onExportText: (String, String) -> Unit,
 ) {
     val snap by vm.snapshot.collectAsState()
@@ -708,7 +679,7 @@ private fun HardwareBrowserSegment(
         }
     }
 
-    LaunchedEffect(Unit) { openDir(currentDir) }
+    LaunchedEffect(page) { if (page == BoardPage.Nodes) openDir(currentDir) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -716,7 +687,7 @@ private fun HardwareBrowserSegment(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Diagnostics: Logs & Dumpsys (open filter, not hardcoded!)
-        item {
+        if (page == BoardPage.Logs) item {
             TonalCard(
                 title = "系统诊断日志与 Dumpsys",
                 subtitle = "支持自定义关键词查询 dmesg / logcat 及任意 dumpsys 服务",
@@ -749,7 +720,7 @@ private fun HardwareBrowserSegment(
         }
 
         // 2. All Votables Searchable Card
-        item {
+        if (page == BoardPage.Groups) item {
             val allGroups = remember(snap.groups, cap.groups, votableQuery) {
                 val names = (snap.groups.keys + cap.groups.keys).distinct().sorted()
                 names.filter { votableQuery.isBlank() || it.contains(votableQuery, true) }
@@ -803,7 +774,7 @@ private fun HardwareBrowserSegment(
         }
 
         // 3. Breadcrumb In-Place Hardware / Settings / Props Browser (ZERO dialog stacking!)
-        item {
+        if (page == BoardPage.Nodes) item {
             val quickRoots = remember(cap.domains) {
                 (cap.domains.ifEmpty {
                     listOf("/sys/class/oplus_chg", "/sys/class/power_supply", "/sys/class/thermal", "/proc/oplus-votable", "/sys/module/oplus_chg_v2/parameters", "/sys/firmware/devicetree/base/soc")
@@ -993,7 +964,7 @@ private fun HardwareBrowserSegment(
                 onDismiss = { showPinSheet = false },
                 onSave = { created ->
                     vm.savePinnedControls(vm.pinnedControls.value + created)
-                    vm.emitMessage("已固定「${created.name}」到仪表盘")
+                    vm.emitMessage("已固定「${created.name}」到概览")
                     showPinSheet = false
                     inspectedEntry = null
                 },
@@ -1024,7 +995,7 @@ private fun HardwareBrowserSegment(
                         action = HardwareRepo.groupOp("force", info.name, 1),
                     ),
                 )
-                vm.emitMessage("已固定 ${info.name} 到仪表盘")
+                vm.emitMessage("已固定 ${info.name} 到概览")
             },
         )
     }

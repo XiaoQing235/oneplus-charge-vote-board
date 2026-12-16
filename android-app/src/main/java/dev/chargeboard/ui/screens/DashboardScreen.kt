@@ -1,5 +1,7 @@
 package dev.chargeboard.ui.screens
 
+import dev.chargeboard.ui.BoardPage
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -193,6 +195,8 @@ fun DashboardScreen(
     vm: BoardViewModel,
     onExportJson: (String, String) -> Unit,
     onRequestNotificationPerm: () -> Unit,
+    page: BoardPage,
+    open: (BoardPage) -> Unit,
 ) {
     val snap by vm.snapshot.collectAsState()
     val history by vm.history.collectAsState()
@@ -203,15 +207,16 @@ fun DashboardScreen(
     val recordedCount by vm.recordedCount.collectAsState()
 
     val semantic = LocalSemanticColors.current
+    val bottom = dev.chargeboard.ui.LocalPageBottom.current
     var activeVotable by remember { mutableStateOf<VotableInfo?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottom),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Live arbitration & health banner
-        item {
+        if (page == BoardPage.Overview) item(key = "overview") { ChargingOverview(snap) }
+        if (page == BoardPage.Overview) item {
             val (bannerText, bannerBg, bannerFg, actionText, onBannerAction) = when {
                 !connected -> BannerSpec(
                     "内置网关未连接 · 请检查 Root 授权",
@@ -296,12 +301,11 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "overview") {
-            ChargingOverview(snap)
+        if (page == BoardPage.Overview) item {
+            dev.chargeboard.ui.PageGroup("充电分析", listOf(BoardPage.Path, BoardPage.Votes, BoardPage.Capture), open)
         }
 
-        // 3. Interactive Dual-Axis Trend Chart
-        item {
+        if (page == BoardPage.Overview) item {
             TonalCard(
                 title = "功率与壳温",
                 icon = Icons.AutoMirrored.Rounded.ShowChart,
@@ -317,15 +321,14 @@ fun DashboardScreen(
             }
         }
 
-        item(key = "record") { TraceControls(vm, onRequestNotificationPerm) }
+        if (page == BoardPage.Capture) item(key = "record") { TraceControls(vm, onRequestNotificationPerm) }
 
-        item(key = "path") {
+        if (page == BoardPage.Path) item(key = "path") {
             val link by vm.link.collectAsState()
             ChargingPathCard(snap, link)
         }
 
-        // 4. Interactive Power Attribution (Clickable Votables)
-        item {
+        if (page == BoardPage.Votes) item {
             val displayGroups = remember(snap.groups, snap.forced) {
                 val ordered = (snap.forced.keys + HardwareRepo.keyVotables + snap.groups.keys).distinct()
                 ordered.mapNotNull { snap.groups[it] }
@@ -416,11 +419,11 @@ fun DashboardScreen(
         }
 
         // 5. Pinned quick controls from Workshop
-        if (pins.isNotEmpty()) {
+        if (page == BoardPage.Overview && pins.isNotEmpty()) {
             item {
                 TonalCard(
                     title = "固定快捷面板",
-                    subtitle = "在「规则工坊」可增删与排序",
+                    subtitle = "在「工具 → 快捷面板与宏」管理和排序",
                     icon = Icons.Rounded.PushPin,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -436,7 +439,7 @@ fun DashboardScreen(
             }
         }
 
-        item {
+        if (page == BoardPage.Capture) item {
             TonalCard(
                 title = "限时数据采样",
                 subtitle = if (recordLeft > 0) "采集中 · 剩余 ${recordLeft}s（已录 $recordedCount 帧）" else "已录制 $recordedCount 帧",
@@ -481,7 +484,7 @@ fun DashboardScreen(
                     action = HardwareRepo.groupOp("force", info.name, 1),
                 )
                 vm.savePinnedControls(cur)
-                vm.emitMessage("已固定 ${info.name} 到仪表盘")
+                vm.emitMessage("已固定 ${info.name} 到概览")
             },
         )
     }

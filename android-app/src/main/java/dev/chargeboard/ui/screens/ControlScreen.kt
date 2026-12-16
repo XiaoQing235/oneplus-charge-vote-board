@@ -1,5 +1,7 @@
 package dev.chargeboard.ui.screens
 
+import dev.chargeboard.ui.BoardPage
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +69,7 @@ import dev.chargeboard.ui.theme.LocalSemanticColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ControlScreen(vm: BoardViewModel) {
+internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
     val snap by vm.snapshot.collectAsState()
     val semantic = LocalSemanticColors.current
 
@@ -114,7 +116,7 @@ fun ControlScreen(vm: BoardViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Charge Limit & Recharge
-        item {
+        if (page == BoardPage.Limit) item {
             TonalCard(
                 title = "充电上限保护",
                 subtitle = limitState?.let {
@@ -168,7 +170,7 @@ fun ControlScreen(vm: BoardViewModel) {
         }
 
         // 2. Slow Charge
-        item {
+        if (page == BoardPage.Slow) item {
             TonalCard(
                 title = "定制慢充限功率",
                 subtitle = slowState?.let {
@@ -203,7 +205,7 @@ fun ControlScreen(vm: BoardViewModel) {
         }
 
         // 3. Power Path & CoolDown
-        item {
+        if (page == BoardPage.Supply) item {
             val bypassOn = snap.settings["bypass_charge_state"] == "1"
             val plcVal = snap.groups["PLC_FORCE_BUCK"]?.effectiveValue
             TonalCard(
@@ -277,7 +279,7 @@ fun ControlScreen(vm: BoardViewModel) {
         }
 
         // 4. Protocols & Charge Pumps (2-column clear positive grid — zero double negatives!)
-        item {
+        if (page == BoardPage.Protocol) item {
             TonalCard(
                 title = "快充协议与电荷泵",
                 subtitle = "点击卡片切换「允许 / 已禁用」状态",
@@ -338,7 +340,7 @@ fun ControlScreen(vm: BoardViewModel) {
         }
 
         // 5. Dynamic Group Force Control (auto-synced min/max/step + text input!)
-        item {
+        if (page == BoardPage.Force) item {
             val gInfo = snap.groups[selectedGroup]
             TonalCard(
                 title = "整组电流与浮充电压强控",
@@ -406,7 +408,7 @@ fun ControlScreen(vm: BoardViewModel) {
         }
 
         // 6. Safety Restore & Journal Management
-        item {
+        if (page == BoardPage.Restore) item {
             TonalCard(
                 title = "安全恢复与事务日志",
                 subtitle = "消除冲突锁、查看回滚记录或一键回归原厂状态",

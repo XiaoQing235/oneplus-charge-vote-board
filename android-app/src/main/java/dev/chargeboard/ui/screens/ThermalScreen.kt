@@ -1,5 +1,7 @@
 package dev.chargeboard.ui.screens
 
+import dev.chargeboard.ui.BoardPage
+
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -88,6 +90,7 @@ fun ThermalScreen(
     onExportXml: (String, String) -> Unit,
     onPickCustomDriver: () -> Unit,
     onPickResourceFile: (String) -> Unit,
+    page: BoardPage,
 ) {
     val snap by vm.snapshot.collectAsState()
     val presets by vm.thermalPresets.collectAsState()
@@ -96,7 +99,7 @@ fun ThermalScreen(
     val boot by vm.boot.collectAsState()
     val busy by vm.bootBusy.collectAsState()
     val message by vm.bootMessage.collectAsState()
-    LaunchedEffect(vm) { vm.refreshBoot() }
+    LaunchedEffect(vm, page) { if (page == BoardPage.Boot) vm.refreshBoot() }
 
     val presetNames = remember(presets) { presets.keys.toList() }
     var selectedPreset by remember(presetNames) {
@@ -134,7 +137,7 @@ fun ThermalScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Boot Slots & Driver Status Matrix
-        item {
+        if (page == BoardPage.Boot) item {
             val sl = snap.slots
             TonalCard(
                 title = "开机组件与驱动",
@@ -241,7 +244,7 @@ fun ThermalScreen(
         }
 
         // 2. Quick Templates & Import
-        item {
+        if (page == BoardPage.Thermal) item {
             TonalCard(
                 title = "热控预设库",
                 subtitle = "基于模板、设备当前挂载或外部 XML 创建与编辑",
@@ -285,7 +288,7 @@ fun ThermalScreen(
         }
 
         // 3. Visual Thermal Scene & 1-21 Gear Table Editor
-        if (currentXml != null && scenes.isNotEmpty()) {
+        if (page == BoardPage.Thermal && currentXml != null && scenes.isNotEmpty()) {
             item {
                 val sc = selectedScene ?: scenes.first()
                 TonalCard(
@@ -384,7 +387,7 @@ fun ThermalScreen(
         }
 
         // 4. Generic System Config Resource Overlays (/odm/etc, /vendor/etc, /my_product/etc, /system_ext/etc, /product/etc)
-        item {
+        if (page == BoardPage.Resources) item {
             TonalCard(
                 title = "系统配置资源槽位",
                 subtitle = "浏览 /odm /vendor /my_product /system_ext 等配置文件，支持在线编辑与只读覆盖",

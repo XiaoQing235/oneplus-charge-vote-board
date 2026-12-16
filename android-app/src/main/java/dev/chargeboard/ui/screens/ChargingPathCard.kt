@@ -20,7 +20,7 @@ internal fun wallTime(ms: Long) = SimpleDateFormat("HH:mm:ss", Locale.ROOT).form
 
 @Composable
 internal fun ChargingPathCard(s: TelemetrySnapshot, link: LinkState) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     var all by rememberSaveable { mutableStateOf(false) }
     val group = s.groups[s.currentGroup]
     val clients = group?.enabledClients().orEmpty()

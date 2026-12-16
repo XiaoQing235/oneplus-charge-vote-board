@@ -954,6 +954,12 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         _traceNodes.value = updated
     }
 
+    fun refreshSessions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _sessions.value = traceFiles(getApplication()).sessions()
+        }
+    }
+
     fun loadReplay(id: Long? = null) {
         replayLoad?.cancel()
         replayLoad = viewModelScope.launch {

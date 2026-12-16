@@ -49,7 +49,7 @@ fun TraceControls(vm: BoardViewModel, requestNotification: () -> Unit) {
         }) },
     ) {
         CompletionSwitch(vm)
-        Text("在「工坊 → 硬件浏览器」加入数值节点，在「档案」回放投票和异常。", style = MaterialTheme.typography.bodySmall)
+        Text("在「工具 → 硬件浏览器」添加数值节点，在「档案 → 会话回放」查看投票与异常。", style = MaterialTheme.typography.bodySmall)
         if (warning.isNotBlank() && (tracing || live != null)) Text(warning, color = MaterialTheme.colorScheme.error)
         TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "实时曲线 · 自定义 ${nodes.size}/8") }
         if (expanded) {
@@ -70,11 +70,11 @@ fun TraceControls(vm: BoardViewModel, requestNotification: () -> Unit) {
 fun ReplayCard(vm: BoardViewModel) {
     val data by vm.replay.collectAsState()
     val sessions by vm.sessions.collectAsState()
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(expanded) { if (expanded && data == null) vm.loadReplay() }
     TonalCard(
         title = "投票与异常回放",
-        subtitle = "来自仪表盘的本机会话 · 与厂商历史分开保存",
+        subtitle = "本机采样记录 · 与厂商历史分开保存",
         trailing = { TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "打开") } },
     ) {
         if (!expanded) return@TonalCard
@@ -85,7 +85,7 @@ fun ReplayCard(vm: BoardViewModel) {
             TextButton(onClick = { vm.loadReplay() }) { Text("刷新到最新") }
             TextButton(enabled = index > 0, onClick = { vm.loadReplay(sessions[index - 1]) }) { Text("更新") }
         }
-        if (current == null) Text("暂无本机记录，请在仪表盘开启充电会话记录。")
+        if (current == null) Text("暂无本机记录，请前往「概览 → 会话与采样」开启记录。")
         else {
             if (current.unreadable > 0) Text("已跳过 ${current.unreadable} 条损坏或未写完的记录。")
             if (current.frames.isNotEmpty()) key(current.id) {
