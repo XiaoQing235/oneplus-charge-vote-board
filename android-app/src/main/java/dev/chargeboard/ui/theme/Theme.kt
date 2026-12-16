@@ -198,7 +198,10 @@ fun ChargeBoardTheme(
             onBackground = colors.labelPrimary, onSurface = colors.labelPrimary,
             onSurfaceVariant = colors.labelPrimaryVariant, outlineVariant = colors.divider,
         )
-        CompositionLocalProvider(LocalSemanticColors provides semantic) {
+        CompositionLocalProvider(
+            LocalSemanticColors provides semantic,
+            androidx.compose.material3.LocalContentColor provides colors.labelPrimary,
+        ) {
             MaterialTheme(colorScheme = scheme, typography = ChargeTypography, content = content)
         }
     }

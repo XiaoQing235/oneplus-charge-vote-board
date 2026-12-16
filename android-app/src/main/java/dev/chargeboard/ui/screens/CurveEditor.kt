@@ -14,6 +14,11 @@ import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.curves.*
 import dev.chargeboard.gateway.CurveBranch
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
+import dev.chargeboard.ui.components.BoardDialog
+import dev.chargeboard.ui.components.BoardField
+import io.github.suqi8.coui.kmp.basic.Chip
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,7 +29,7 @@ fun CurveEditor(vm: BoardViewModel, b: CurveBranch, digest: String, cell: Pair<I
     var preview by rememberSaveable { mutableStateOf(false) }
     val plans by vm.plans.collectAsState()
     val versions = plans.filter { it.table == b.id }
-    TextButton(onClick = { editing = !editing }) {
+    BoardButton(tone = ActionTone.Quiet, onClick = { editing = !editing }) {
         Text(if (editing) "收起编辑器" else "离线编辑与预演 · ${limits.size} 格已改 · ${versions.size} 版")
     }
     if (limits.isNotEmpty()) Text("* 为离线上限。台阶表保留原始值，草稿不会写入手机充电控制。", style = MaterialTheme.typography.bodySmall)
@@ -35,23 +40,23 @@ fun CurveEditor(vm: BoardViewModel, b: CurveBranch, digest: String, cell: Pair<I
     val limit = input.toIntOrNull()?.takeIf { it > 0 }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Area.entries.forEach { a ->
-            FilterChip(selected = scope == a, onClick = { scope = a }, label = { Text(a.label) })
+            Chip(selected = scope == a, onClick = { scope = a }, label = a.label)
         }
     }
-    OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth(),
+    BoardField(value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth(),
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = limit == null,
-        label = { Text("电流上限 mA · 本格原值 ${b.peak(cell)}") },
-        supportingText = { Text("各级取原值与上限中的较小值。修改仅用于本机离线分析。") })
+        label = "电流上限 mA · 本格原值 ${b.peak(cell)}",
+        supportingText = "各级取原值与上限中的较小值。修改仅用于本机离线分析。")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilledTonalButton(onClick = { vm.setDraft(digest, b.edit(limits, cell, scope, limit)) }, enabled = limit != null) {
+        BoardButton(onClick = { vm.setDraft(digest, b.edit(limits, cell, scope, limit)) }, enabled = limit != null) {
             Text("修改${scope.label}")
         }
-        OutlinedButton(onClick = { vm.setDraft(digest, b.edit(limits, cell, scope, null)) }) { Text("恢复${scope.label}") }
+        BoardButton(onClick = { vm.setDraft(digest, b.edit(limits, cell, scope, null)) }) { Text("恢复${scope.label}") }
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(value = title, onValueChange = { title = it.take(48) }, modifier = Modifier.weight(1f),
-            singleLine = true, label = { Text("版本名") })
-        Button(onClick = { vm.savePlan(b, digest, title, limits) }, enabled = title.isNotBlank()) { Text("保存新版本") }
+        BoardField(value = title, onValueChange = { title = it.take(48) }, modifier = Modifier.weight(1f),
+            singleLine = true, label = "版本名")
+        BoardButton(tone = ActionTone.Primary, onClick = { vm.savePlan(b, digest, title, limits) }, enabled = title.isNotBlank()) { Text("保存新版本") }
     }
     val date = remember { SimpleDateFormat("MM-dd HH:mm", Locale.ROOT) }
     var removal by remember { mutableStateOf<CurvePlan?>(null) }
@@ -61,20 +66,20 @@ fun CurveEditor(vm: BoardViewModel, b: CurveBranch, digest: String, cell: Pair<I
                 Text("${plan.name} · ${date.format(Date(plan.created))}", style = MaterialTheme.typography.bodyMedium)
                 Text(if (plan.digest == digest) "${plan.limits.size} 格" else "基线已变化 · 停止套用", style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(enabled = plan.digest == digest, onClick = { vm.setDraft(digest, plan.limits); title = plan.name }) {
+            BoardButton(tone = ActionTone.Quiet, enabled = plan.digest == digest, onClick = { vm.setDraft(digest, plan.limits); title = plan.name }) {
                 Text("载入")
             }
-            TextButton(onClick = { removal = plan }) { Text("删除") }
+            BoardButton(tone = ActionTone.Quiet, onClick = { removal = plan }) { Text("删除") }
         }
     }
     removal?.let { target ->
-        AlertDialog(onDismissRequest = { removal = null }, title = { Text("删除版本「${target.name}」？") },
-            confirmButton = { TextButton(onClick = { vm.deletePlan(target); removal = null }) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { removal = null }) { Text("取消") } })
+        BoardDialog(onDismissRequest = { removal = null }, title = "删除版本「${target.name}」？",
+            confirmButton = { BoardButton(tone = ActionTone.Quiet, onClick = { vm.deletePlan(target); removal = null }) { Text("删除") } },
+            dismissButton = { BoardButton(tone = ActionTone.Quiet, onClick = { removal = null }) { Text("取消") } })
     }
     if (!b.indexed) Text("无可核实的温度 / 电量边界，只能逐格预览，无法匹配历史记录。")
     else {
-        FilterChip(selected = preview, onClick = { preview = !preview }, label = { Text("历史预演") })
+        Chip(selected = preview, onClick = { preview = !preview }, label = "历史预演")
         if (preview) HistoryPreview(vm, b, limits)
     }
 }
@@ -96,13 +101,13 @@ private fun HistoryPreview(vm: BoardViewModel, b: CurveBranch, limits: Limits) {
     val count = if (vendor) records.size else sessions.size
     fun choose(i: Int) { if (vendor) selected = i else vm.loadReplay(sessions[i]) }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected = !vendor, onClick = { vendor = false }, label = { Text("会话仲裁值") })
-        FilterChip(selected = vendor, onClick = { vendor = true }, label = { Text("厂商历史估算") })
+        Chip(selected = !vendor, onClick = { vendor = false }, label = "会话仲裁值")
+        Chip(selected = vendor, onClick = { vendor = true }, label = "厂商历史估算")
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(enabled = index >= 0 && index < count - 1, onClick = { choose(index + 1) }) { Text("更早") }
-        TextButton(onClick = { if (vendor) vm.loadArchive() else vm.loadReplay() }) { Text("刷新") }
-        TextButton(enabled = index > 0, onClick = { choose(index - 1) }) { Text("更新") }
+        BoardButton(tone = ActionTone.Quiet, enabled = index >= 0 && index < count - 1, onClick = { choose(index + 1) }) { Text("更早") }
+        BoardButton(tone = ActionTone.Quiet, onClick = { if (vendor) vm.loadArchive() else vm.loadReplay() }) { Text("刷新") }
+        BoardButton(tone = ActionTone.Quiet, enabled = index > 0, onClick = { choose(index - 1) }) { Text("更新") }
     }
     if (vendor) {
         Text("厂商历史缺少分支和投票，以所选分支原始峰值估算。", style = MaterialTheme.typography.bodySmall)
@@ -123,8 +128,8 @@ private fun HistoryPreview(vm: BoardViewModel, b: CurveBranch, limits: Limits) {
         Text("${wallTime(it.start)}–${wallTime(it.end)}  ${it.before} → ${it.after} mA", style = MaterialTheme.typography.bodySmall)
     }
     if (result.changes.size > 6) Row {
-        TextButton(enabled = page > 0, onClick = { page-- }) { Text("上一页") }
-        TextButton(enabled = (page + 1) * 6 < result.changes.size, onClick = { page++ }) { Text("下一页") }
+        BoardButton(tone = ActionTone.Quiet, enabled = page > 0, onClick = { page-- }) { Text("上一页") }
+        BoardButton(tone = ActionTone.Quiet, enabled = (page + 1) * 6 < result.changes.size, onClick = { page++ }) { Text("下一页") }
     }
     Text("预演只比较电流目标，未模拟温度反馈、实际充电时间或功率。", style = MaterialTheme.typography.bodySmall)
 }

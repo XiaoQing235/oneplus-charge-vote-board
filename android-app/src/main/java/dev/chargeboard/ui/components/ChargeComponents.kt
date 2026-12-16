@@ -1,12 +1,12 @@
 package dev.chargeboard.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,25 +28,11 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +53,10 @@ import dev.chargeboard.gateway.HardwareRepo
 import dev.chargeboard.gateway.VotableInfo
 import dev.chargeboard.ui.theme.LocalSemanticColors
 import dev.chargeboard.ui.theme.MonoStyle
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.Slider
 import kotlin.math.roundToInt
 
 @Composable
@@ -81,12 +71,11 @@ fun TonalCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        cornerRadius = 24.dp,
+        colors = CardDefaults.defaultColors(color = containerColor),
+        insideMargin = PaddingValues(16.dp),
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (title != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -219,7 +208,7 @@ fun CompactSliderControl(
         ) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilledTonalIconButton(
+                IconButton(
                     onClick = { onValueChange((safeVal - step).coerceIn(range.first, range.last)) },
                     modifier = Modifier.size(28.dp),
                 ) {
@@ -231,7 +220,7 @@ fun CompactSliderControl(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )
-                FilledTonalIconButton(
+                IconButton(
                     onClick = { onValueChange((safeVal + step).coerceIn(range.first, range.last)) },
                     modifier = Modifier.size(28.dp),
                 ) {
@@ -260,7 +249,7 @@ fun ConfirmWriteDialog(
 ) {
     if (pending == null) return
     val semantic = LocalSemanticColors.current
-    AlertDialog(
+    BoardDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
@@ -269,7 +258,7 @@ fun ConfirmWriteDialog(
                 tint = if (pending.warning != null) semantic.danger else MaterialTheme.colorScheme.primary,
             )
         },
-        title = { Text(pending.title, style = MaterialTheme.typography.titleLarge) },
+        title = pending.title,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!pending.warning.isNullOrBlank()) {
@@ -301,7 +290,8 @@ fun ConfirmWriteDialog(
             }
         },
         confirmButton = {
-            Button(
+            BoardButton(
+                tone = ActionTone.Primary,
                 onClick = {
                     val fn = pending.onConfirm
                     onDismiss()
@@ -310,12 +300,11 @@ fun ConfirmWriteDialog(
             ) { Text("确认下发") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            BoardButton(tone = ActionTone.Quiet, onClick = onDismiss) { Text("取消") }
         },
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VotableDetailSheet(
     info: VotableInfo,
@@ -334,9 +323,8 @@ fun VotableDetailSheet(
     var sliderVal by remember(info.name) { mutableStateOf(startVal.coerceIn(minVal, maxVal)) }
     val semantic = LocalSemanticColors.current
 
-    ModalBottomSheet(
+    BoardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
             modifier = Modifier
@@ -389,13 +377,13 @@ fun VotableDetailSheet(
                 },
             )
 
-            OutlinedTextField(
+            BoardField(
                 value = textValue,
                 onValueChange = { input ->
                     textValue = input
                     input.toIntOrNull()?.let { sliderVal = it.coerceIn(minVal, maxVal) }
                 },
-                label = { Text("精确数值（可超越参考区间）") },
+                label = "精确数值（可超越参考区间）",
                 suffix = meta?.unit?.takeIf { it.isNotBlank() }?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
@@ -403,14 +391,15 @@ fun VotableDetailSheet(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
+                BoardButton(
+                    tone = ActionTone.Primary,
                     onClick = {
                         onForce(textValue.trim().ifBlank { sliderVal.toString() })
                         onDismiss()
                     },
                     modifier = Modifier.weight(1f),
                 ) { Text("下发强制") }
-                FilledTonalButton(
+                BoardButton(
                     onClick = {
                         onRelease()
                         onDismiss()
@@ -420,7 +409,7 @@ fun VotableDetailSheet(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
+                BoardButton(
                     onClick = {
                         onPin()
                         onDismiss()
@@ -432,7 +421,7 @@ fun VotableDetailSheet(
                     Text("固定到概览")
                 }
                 if (info.canVote && onVote != null) {
-                    OutlinedButton(
+                    BoardButton(
                         onClick = {
                             onVote(textValue.trim().ifBlank { "1" })
                             onDismiss()
@@ -463,7 +452,6 @@ fun VotableDetailSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TextViewerSheet(
     title: String,
@@ -481,9 +469,8 @@ fun TextViewerSheet(
             .ifBlank { "(没有匹配 \"$query\" 的行)" }
     }
 
-    ModalBottomSheet(
+    BoardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
             modifier = Modifier
@@ -498,22 +485,22 @@ fun TextViewerSheet(
                     Icon(Icons.Rounded.ContentCopy, contentDescription = "复制")
                 }
                 if (onExport != null) {
-                    TextButton(onClick = { onExport(filtered) }) { Text("导出") }
+                    BoardButton(tone = ActionTone.Quiet, onClick = { onExport(filtered) }) { Text("导出") }
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭")
                 }
             }
-            OutlinedTextField(
+            BoardField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("按关键词筛选内容…") },
+                placeholder = "按关键词筛选内容…",
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (extraActionLabel != null && onExtraAction != null) {
-                FilledTonalButton(onClick = onExtraAction, modifier = Modifier.fillMaxWidth()) {
+                BoardButton(onClick = onExtraAction, modifier = Modifier.fillMaxWidth()) {
                     Text(extraActionLabel)
                 }
             }

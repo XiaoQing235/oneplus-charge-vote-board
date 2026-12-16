@@ -3,13 +3,14 @@ package dev.chargeboard.ui.screens
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import dev.chargeboard.gateway.*
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
 import dev.chargeboard.ui.components.TonalCard
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -37,7 +38,7 @@ internal fun ChargingPathCard(s: TelemetrySnapshot, link: LinkState) {
     TonalCard(
         title = "供电路径与协商",
         subtitle = listOfNotNull(s.adapterKind, s.activeProtocolLabel, active).joinToString(" · "),
-        trailing = { TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开") } },
+        trailing = { BoardButton(tone = ActionTone.Quiet, onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开") } },
     ) {
         Reading("输入 → 电池", "${watts(s.usbWatts)} → ${watts(s.netWatts)}")
         Reading("旁路 PLC", plcDescription(s.plcStatus))
@@ -73,6 +74,6 @@ internal fun ChargingPathCard(s: TelemetrySnapshot, link: LinkState) {
             Text("${wallTime(event.timeMs)}  ${event.label}", style = MaterialTheme.typography.bodySmall,
                 color = if (event.abnormal) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         }
-        if (events.size > 5) TextButton(onClick = { all = !all }) { Text(if (all) "仅最近五条" else "展开协商记录") }
+        if (events.size > 5) BoardButton(tone = ActionTone.Quiet, onClick = { all = !all }) { Text(if (all) "仅最近五条" else "展开协商记录") }
     }
 }

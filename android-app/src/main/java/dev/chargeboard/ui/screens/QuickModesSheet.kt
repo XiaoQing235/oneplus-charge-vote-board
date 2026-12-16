@@ -9,8 +9,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.system.quickModes
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
+import dev.chargeboard.ui.components.BoardSheet
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickModesSheet(vm: BoardViewModel, openedAt: Long, close: () -> Unit) {
     val snap by vm.snapshot.collectAsState()
@@ -18,13 +20,13 @@ fun QuickModesSheet(vm: BoardViewModel, openedAt: Long, close: () -> Unit) {
     val modes = remember(snap, openedAt) {
         if (snap.timestampMs >= openedAt) quickModes(snap) else emptyList()
     }
-    ModalBottomSheet(onDismissRequest = close) {
+    BoardSheet(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("充电模式", style = MaterialTheme.typography.titleLarge)
             if (modes.isEmpty()) {
                 Text(if (snap.timestampMs < openedAt) "等待读取设备配置 · $status" else "未读到可切换的配置，请先在控制页设置。")
-                TextButton(onClick = { vm.sampleNow(forceFull = true) }) { Text("重新读取") }
+                BoardButton(tone = ActionTone.Quiet, onClick = { vm.sampleNow(forceFull = true) }) { Text("重新读取") }
             } else {
                 Text("沿用设备当前参数。切换前会显示具体变更。")
                 modes.forEach { mode ->

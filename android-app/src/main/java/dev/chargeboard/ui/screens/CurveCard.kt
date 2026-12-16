@@ -15,7 +15,11 @@ import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.curves.*
 import dev.chargeboard.gateway.*
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
 import dev.chargeboard.ui.components.TonalCard
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.Slider
 
 @Composable
 fun CurveCard(vm: BoardViewModel) {
@@ -28,14 +32,14 @@ fun CurveCard(vm: BoardViewModel) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val branch = tables.find { it.id == chosen } ?: detected ?: tables.firstOrNull()
     TonalCard(title = "多协议充电曲线", subtitle = "UFCS · PPS · SuperVOOC · VOOC",
-        trailing = { TextButton(onClick = vm::scanCurves, enabled = status != "读取中…") { Text("读取本机") } }) {
+        trailing = { BoardButton(tone = ActionTone.Quiet, onClick = vm::scanCurves, enabled = status != "读取中…") { Text("读取本机") } }) {
         if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
         if (device.isEmpty()) Text("内置 .705 的 UFCS 两套基线。其他协议由本机设备树提供。", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = chosen == null, onClick = { chosen = null }, label = { Text("跟随协议") })
+            Chip(selected = chosen == null, onClick = { chosen = null }, label = "跟随协议")
             tables.forEachIndexed { i, t ->
                 val label = if (t.path == null) "UFCS · ${t.adapter} 基线" else "${t.label} · 本机 ${i - stock.size + 1}"
-                FilterChip(selected = chosen == t.id, onClick = { chosen = t.id }, label = { Text(label) })
+                Chip(selected = chosen == t.id, onClick = { chosen = t.id }, label = label)
             }
         }
         if (branch == null) return@TonalCard
@@ -68,8 +72,8 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
     val max = remember(b) { b.cells.mapNotNull(b::peak).max().toFloat() }
     if (!b.indexed) Text("缺少可核实的数值边界，按驱动分区名展示，停用自动定位。")
     else {
-        FilterChip(selected = pinned == null, onClick = { pinned = null },
-            label = { Text(if (live == null) "当前读数缺失或超出表格" else "跟随电量与${if (b.tempType == 0) "电池温度" else "壳温"}") })
+        Chip(selected = pinned == null, onClick = { pinned = null },
+            label = if (live == null) "当前读数缺失或超出表格" else "跟随电量与${if (b.tempType == 0) "电池温度" else "壳温"}")
     }
     val cellWidth = if (b.tempBoundsDeciC.isEmpty()) 136.dp else 88.dp
     val rowWidth = if (b.socBounds.isEmpty()) 120.dp else 76.dp
@@ -126,7 +130,7 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
     }
     if (b.path == null) key(active) {
         var detail by remember { mutableStateOf("") }
-        TextButton(onClick = {
+        BoardButton(tone = ActionTone.Quiet, onClick = {
             val flat = b.steps(active).flatMap { listOf(it.targetMv, it.cutoffMv, it.currentMa, it.flag, it.holdSec) }
             vm.compareCurveWithDeviceTree(b.id, active.first, active.second, flat) { same, rel, actual ->
                 detail = if (same) "该格与设备树一致" else "$rel · 本机 u32 $actual"
@@ -141,7 +145,7 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
     var manual by remember { mutableStateOf(false) }
     var pct by remember { mutableFloatStateOf(40f) }
     var temp by remember { mutableFloatStateOf(25f) }
-    FilterChip(selected = manual, onClick = { manual = !manual }, label = { Text("手动设定对比条件") })
+    Chip(selected = manual, onClick = { manual = !manual }, label = "手动设定对比条件")
     if (manual) {
         Text("SOC ${pct.toInt()}% · %.1f℃".format(temp))
         Slider(pct, { pct = it }, valueRange = 0f..100f)

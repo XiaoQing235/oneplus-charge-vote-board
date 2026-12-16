@@ -1,6 +1,11 @@
 package dev.chargeboard.ui.screens
 
 import dev.chargeboard.ui.BoardPage
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
+import dev.chargeboard.ui.components.BoardField
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.preference.SwitchPreference
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -15,7 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,17 +36,10 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -135,20 +132,20 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(80, 85, 90, 95, 0).forEach { pct ->
                         val active = if (pct == 0) limitState?.enabled == false else (limitState?.enabled == true && limitState.limitPct == pct)
-                        FilterChip(
+                        Chip(
                             selected = active,
                             onClick = {
                                 runCatching { HardwareRepo.buildChgUpLimitOps(snap.chgUpLimit, pct) }
                                     .onSuccess { ops -> vm.sendBatch(if (pct == 0) "关闭充电上限" else "设置上限 $pct%", ops) }
                                     .onFailure { vm.emitMessage(it.message ?: "无法写入") }
                             },
-                            label = { Text(if (pct == 0) "关闭" else "$pct%") },
+                            label = if (pct == 0) "关闭" else "$pct%",
                         )
                     }
                 }
                 CompactSliderControl("自定义上限", customLimit, 50..100, step = 1, unit = "%", onValueChange = { customLimit = it })
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    FilledTonalButton(onClick = {
+                    BoardButton(onClick = {
                         runCatching { HardwareRepo.buildChgUpLimitOps(snap.chgUpLimit, customLimit) }
                             .onSuccess { vm.sendBatch("应用自定义上限 $customLimit%", it) }
                             .onFailure { vm.emitMessage(it.message ?: "无法写入") }
@@ -157,11 +154,11 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 CompactSliderControl("回充门限 (rechg_soc)", rechargePct, 0..99, step = 1, unit = "%", onValueChange = { rechargePct = it })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
+                    BoardButton(
                         onClick = { vm.sendBatch("启用回充门限 $rechargePct%", listOf(HardwareRepo.writeOp(CHG_BASE + "battery/rechg_soc", "1,$rechargePct"))) },
                         modifier = Modifier.weight(1f),
                     ) { Text("启用回充") }
-                    OutlinedButton(
+                    BoardButton(
                         onClick = { vm.sendBatch("关闭回充门限", listOf(HardwareRepo.writeOp(CHG_BASE + "battery/rechg_soc", "0,$rechargePct"))) },
                         modifier = Modifier.weight(1f),
                     ) { Text("关闭回充") }
@@ -188,13 +185,14 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 CompactSliderControl("目标功率", slowWatts, 1..100, step = 1, unit = "W", onValueChange = { slowWatts = it })
                 CompactSliderControl("生效电量比例", slowPct, 1..100, step = 5, unit = "%", onValueChange = { slowPct = it })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    BoardButton(
+                        tone = ActionTone.Primary,
                         onClick = {
                             vm.sendBatch("启用慢充 ${slowWatts}W", listOf(HardwareRepo.writeOp(CHG_BASE + "battery/slow_chg_en", "$slowPct,$slowWatts,1")))
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text("启用慢充") }
-                    OutlinedButton(
+                    BoardButton(
                         onClick = {
                             vm.sendBatch("关闭慢充", listOf(HardwareRepo.writeOp(CHG_BASE + "battery/slow_chg_en", "$slowPct,$slowWatts,0")))
                         },
@@ -263,11 +261,11 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                     onValueChange = { coolDownLevel = it },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
+                    BoardButton(
                         onClick = { vm.sendBatch("设置 CoolDown $coolDownLevel 档", listOf(HardwareRepo.writeOp(CHG_BASE + "battery/cool_down", coolDownLevel))) },
                         modifier = Modifier.weight(1f),
                     ) { Text("下发 $coolDownLevel 档") }
-                    OutlinedButton(
+                    BoardButton(
                         onClick = {
                             coolDownLevel = 0
                             vm.sendBatch("清除 CoolDown 限档", listOf(HardwareRepo.writeOp(CHG_BASE + "battery/cool_down", 0)))
@@ -356,10 +354,10 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     HardwareRepo.tunableGroups.forEach { g ->
-                        FilterChip(
+                        Chip(
                             selected = selectedGroup == g,
                             onClick = { selectedGroup = g },
-                            label = { Text(g, style = MaterialTheme.typography.labelSmall) },
+                            label = g,
                         )
                     }
                 }
@@ -376,13 +374,13 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                     },
                 )
 
-                OutlinedTextField(
+                BoardField(
                     value = groupTextVal,
                     onValueChange = { raw ->
                         groupTextVal = raw
                         raw.toIntOrNull()?.let { groupSliderVal = it.coerceIn(groupMeta.min, groupMeta.max) }
                     },
-                    label = { Text("精确目标值（与滑块实时联动）") },
+                    label = "精确目标值（与滑块实时联动）",
                     suffix = groupMeta.unit.takeIf { it.isNotBlank() }?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -390,14 +388,15 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    BoardButton(
+                        tone = ActionTone.Primary,
                         onClick = {
                             val target = groupTextVal.trim().ifBlank { groupSliderVal.toString() }
                             vm.sendBatch("强控 $selectedGroup → $target", listOf(HardwareRepo.groupOp("force", selectedGroup, target)), dangerous = true)
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text("提交强制") }
-                    OutlinedButton(
+                    BoardButton(
                         onClick = {
                             vm.sendBatch("释放 $selectedGroup", listOf(HardwareRepo.groupOp("release", selectedGroup)))
                         },
@@ -415,7 +414,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 icon = Icons.Rounded.Restore,
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
+                    BoardButton(
                         onClick = { vm.fetchJournal { journalText = it } },
                         modifier = Modifier.weight(1f),
                     ) {
@@ -423,7 +422,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                         Spacer(Modifier.width(4.dp))
                         Text("事务日志")
                     }
-                    OutlinedButton(
+                    BoardButton(
                         onClick = { vm.clearJournal() },
                         modifier = Modifier.weight(1f),
                     ) {
@@ -432,12 +431,9 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                         Text("清除日志锁")
                     }
                 }
-                Button(
+                BoardButton(
                     onClick = { vm.releaseAndRestoreAll(force = true) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
+                    tone = ActionTone.Danger,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -469,15 +465,8 @@ internal fun ToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
+    SwitchPreference(
+        checked = checked, onCheckedChange = onCheckedChange,
+        title = title, summary = subtitle, insideMargin = PaddingValues(vertical = 8.dp),
+    )
 }

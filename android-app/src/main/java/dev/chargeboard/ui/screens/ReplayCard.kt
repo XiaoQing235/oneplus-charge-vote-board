@@ -21,7 +21,12 @@ import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.plcDescription
 import dev.chargeboard.history.*
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
 import dev.chargeboard.ui.components.TonalCard
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.Slider
+import io.github.suqi8.coui.kmp.basic.Switch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -51,12 +56,12 @@ fun TraceControls(vm: BoardViewModel, requestNotification: () -> Unit) {
         CompletionSwitch(vm)
         Text("在「工具 → 硬件浏览器」添加数值节点，在「档案 → 会话回放」查看投票与异常。", style = MaterialTheme.typography.bodySmall)
         if (warning.isNotBlank() && (tracing || live != null)) Text(warning, color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "实时曲线 · 自定义 ${nodes.size}/8") }
+        BoardButton(tone = ActionTone.Quiet, onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "实时曲线 · 自定义 ${nodes.size}/8") }
         if (expanded) {
             nodes.forEach { key ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(key, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { vm.toggleTraceNode(key) }) { Text("移除") }
+                    BoardButton(tone = ActionTone.Quiet, onClick = { vm.toggleTraceNode(key) }) { Text("移除") }
                 }
             }
             live?.frames?.takeIf { it.isNotEmpty() }?.let { frames ->
@@ -75,15 +80,15 @@ fun ReplayCard(vm: BoardViewModel) {
     TonalCard(
         title = "投票与异常回放",
         subtitle = "本机采样记录 · 与厂商历史分开保存",
-        trailing = { TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "打开") } },
+        trailing = { BoardButton(tone = ActionTone.Quiet, onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "打开") } },
     ) {
         if (!expanded) return@TonalCard
         val current = data
         val index = sessions.indexOf(current?.id)
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            TextButton(enabled = index >= 0 && index < sessions.lastIndex, onClick = { vm.loadReplay(sessions[index + 1]) }) { Text("更早") }
-            TextButton(onClick = { vm.loadReplay() }) { Text("刷新到最新") }
-            TextButton(enabled = index > 0, onClick = { vm.loadReplay(sessions[index - 1]) }) { Text("更新") }
+            BoardButton(tone = ActionTone.Quiet, enabled = index >= 0 && index < sessions.lastIndex, onClick = { vm.loadReplay(sessions[index + 1]) }) { Text("更早") }
+            BoardButton(tone = ActionTone.Quiet, onClick = { vm.loadReplay() }) { Text("刷新到最新") }
+            BoardButton(tone = ActionTone.Quiet, enabled = index > 0, onClick = { vm.loadReplay(sessions[index - 1]) }) { Text("更新") }
         }
         if (current == null) Text("暂无本机记录，请前往「概览 → 会话与采样」开启记录。")
         else {
@@ -101,14 +106,14 @@ private fun CompareLinks(vm: BoardViewModel, session: TraceSession, sessions: Li
     var expanded by remember { mutableStateOf(false) }
     val other by vm.comparisonLink.collectAsState()
     val date = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.ROOT) }
-    FilterChip(selected = expanded, onClick = { expanded = !expanded }, label = { Text("线材、阻抗与协商对比") })
+    Chip(selected = expanded, onClick = { expanded = !expanded }, label = "线材、阻抗与协商对比")
     if (!expanded) return
     val current = remember(session) { linkReport(session.frames) }
     val comparison = other?.takeIf { it.start != current.start }
     if (sessions.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(comparison == null, { vm.compareLink(null) }, { Text("仅当前") })
+        Chip(comparison == null, { vm.compareLink(null) }, "仅当前")
         sessions.filter { it != session.id }.forEach { id ->
-            FilterChip(comparison?.start == id, { vm.compareLink(id) }, { Text(date.format(Date(id))) })
+            Chip(comparison?.start == id, { vm.compareLink(id) }, date.format(Date(id)))
         }
     }
     val reports = listOfNotNull(current, comparison)
@@ -149,8 +154,8 @@ private fun ReplayContent(session: TraceSession) {
     if (frames.size > 1) {
         Slider(value = cursor.toFloat(), onValueChange = { selected = it.roundToInt() }, valueRange = 0f..frames.lastIndex.toFloat())
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(enabled = cursor > 0, onClick = { selected = cursor - 1 }) { Text("上一帧") }
-            TextButton(enabled = cursor < frames.lastIndex, onClick = { selected = cursor + 1 }) { Text("下一帧") }
+            BoardButton(tone = ActionTone.Quiet, enabled = cursor > 0, onClick = { selected = cursor - 1 }) { Text("上一帧") }
+            BoardButton(tone = ActionTone.Quiet, enabled = cursor < frames.lastIndex, onClick = { selected = cursor + 1 }) { Text("下一帧") }
         }
     }
     Reading("电量 / 电池 / 壳温", "${value(f.values[SOC])}% / ${value(f.values[BATTERY])}℃ / ${value(f.values[SHELL])}℃")
@@ -159,21 +164,21 @@ private fun ReplayContent(session: TraceSession) {
     Reading(f.group, "${f.vote?.label ?: "未上报"} · ${f.vote?.value ?: "—"} mA")
     f.events.forEach { Text(it.label, style = MaterialTheme.typography.bodySmall) }
     var more by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { more = !more }) { Text(if (more) "收起投票" else "查看各组与同组投票") }
+    BoardButton(tone = ActionTone.Quiet, onClick = { more = !more }) { Text(if (more) "收起投票" else "查看各组与同组投票") }
     if (more) {
         f.vote?.clients?.forEach { (k,v) -> Reading(k, "$v mA") }
         f.votes.filterKeys { it != f.group }.forEach { (k,v) -> Reading(k, "${v.label} · ${v.value ?: "—"}") }
     }
     HorizontalDivider()
     var showTimes by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { showTimes = !showTimes }) { Text(if (showTimes) "收起归因统计" else "生效投票时长 · 按采样区间") }
+    BoardButton(tone = ActionTone.Quiet, onClick = { showTimes = !showTimes }) { Text(if (showTimes) "收起归因统计" else "生效投票时长 · 按采样区间") }
     if (showTimes) report.durations.entries.sortedByDescending { it.value }.forEach { (name, ms) -> Reading(name, duration(ms)) }
     var onlyAbnormal by rememberSaveable { mutableStateOf(true) }
     val markers = remember(report, onlyAbnormal) { report.markers.filter { !onlyAbnormal || it.event.abnormal } }
     var page by remember(onlyAbnormal, session) { mutableIntStateOf(0) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("事件 ${markers.size} 条", Modifier.weight(1f))
-        FilterChip(selected = onlyAbnormal, onClick = { onlyAbnormal = !onlyAbnormal }, label = { Text("仅异常") })
+        Chip(selected = onlyAbnormal, onClick = { onlyAbnormal = !onlyAbnormal }, label = "仅异常")
     }
     markers.drop(page * 8).take(8).forEach { m ->
         val before = frames.getOrNull(m.index - 1)
@@ -186,8 +191,8 @@ private fun ReplayContent(session: TraceSession) {
         }
     }
     if (markers.size > 8) Row {
-        TextButton(enabled = page > 0, onClick = { page-- }) { Text("上一页") }
-        TextButton(enabled = (page + 1) * 8 < markers.size, onClick = { page++ }) { Text("下一页") }
+        BoardButton(tone = ActionTone.Quiet, enabled = page > 0, onClick = { page-- }) { Text("上一页") }
+        BoardButton(tone = ActionTone.Quiet, enabled = (page + 1) * 8 < markers.size, onClick = { page++ }) { Text("下一页") }
     }
 }
 
@@ -205,9 +210,9 @@ private fun TracePlot(frames: List<TraceFrame>, index: Int, markers: List<TraceM
     val span = (frames.last().time - start).coerceAtLeast(1)
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         keys.forEach { key ->
-            FilterChip(selected = key in channels, onClick = {
+            Chip(selected = key in channels, onClick = {
                 selected = if (key in channels) channels - key else (channels + key).takeLast(4)
-            }, label = { Text(if (key.startsWith('/')) key.split('/').takeLast(2).joinToString("/") else key) })
+            }, label = if (key.startsWith('/')) key.split('/').takeLast(2).joinToString("/") else key)
         }
     }
     Text("同一时间轴 · 各通道独立量程，最多四条 · 红点为异常", style = MaterialTheme.typography.labelSmall)

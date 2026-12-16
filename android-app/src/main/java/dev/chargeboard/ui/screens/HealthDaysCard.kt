@@ -13,7 +13,11 @@ import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.history.HealthDay
 import dev.chargeboard.history.HealthTrend
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
 import dev.chargeboard.ui.components.TonalCard
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.Slider
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
@@ -30,7 +34,7 @@ fun HealthDaysCard(vm: BoardViewModel) {
     fun metric(key: String, unit: String = "") = gauge[key]?.let { "$it$unit" } ?: "—"
     fun scaled(key: String) = gauge[key]?.toLongOrNull()?.let { "%.1f".format(it / 1000.0) } ?: "—"
     TonalCard(title = "电量计与长期档案", subtitle = "左为驱动上报，右为系统或 UI 值",
-        trailing = { TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开") } }) {
+        trailing = { BoardButton(tone = ActionTone.Quiet, onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开") } }) {
         Reading("SOC", "${metric("chip_soc", "%")} / ${metric("capacity", "%")}")
         Reading("SOH", "${metric("battery_soh", "%")} / ${metric("battery_ui_soh", "%")}")
         Reading("循环次数", "${metric("battery_cc")} / ${metric("battery_ui_cc")}")
@@ -45,7 +49,7 @@ fun HealthDaysCard(vm: BoardViewModel) {
         HorizontalDivider()
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(30, 90, 0).forEach { n ->
-                FilterChip(selected = period == n, onClick = { period = n }, label = { Text(if (n == 0) "全部" else "近 $n 天") })
+                Chip(selected = period == n, onClick = { period = n }, label = if (n == 0) "全部" else "近 $n 天")
             }
         }
         Text("有记录 ${trend.days.size} 天 · 打开档案或开启会话记录时按日留存", style = MaterialTheme.typography.bodySmall)
@@ -72,7 +76,7 @@ private fun HealthPlot(days: List<HealthDay>) {
     val point = days[pos]
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("FCC", "SOH", "循环次数", "深放计数").forEach { name ->
-            FilterChip(selected = chosen == name, onClick = { chosen = name }, label = { Text(name) })
+            Chip(selected = chosen == name, onClick = { chosen = name }, label = name)
         }
     }
     val samples = remember(days, chosen) { days.map {

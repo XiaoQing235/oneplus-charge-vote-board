@@ -14,12 +14,16 @@ import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.TelemetrySnapshot
 import dev.chargeboard.gateway.objects
 import dev.chargeboard.rules.*
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
+import dev.chargeboard.ui.components.BoardField
+import io.github.suqi8.coui.kmp.basic.Chip
 import java.util.Calendar
 import org.json.JSONArray
 
 @Composable
 internal fun RuleNumber(label: String, input: String, modifier: Modifier = Modifier, update: (String) -> Unit) {
-    OutlinedTextField(input, update, modifier, label = { Text(label) }, singleLine = true,
+    BoardField(input, update, modifier, label = label, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 }
 
@@ -35,8 +39,8 @@ internal fun RuleLab(vm: BoardViewModel, rules: List<RuleItem>) {
             conflicts.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = simulate, onClick = { simulate = !simulate }, label = { Text("模拟运行") })
-            FilterChip(selected = logs, onClick = { vm.refreshRuleEvents(); logs = !logs }, label = { Text("执行历史") })
+            Chip(selected = simulate, onClick = { simulate = !simulate }, label = "模拟运行")
+            Chip(selected = logs, onClick = { vm.refreshRuleEvents(); logs = !logs }, label = "执行历史")
         }
         if (simulate) {
             val s by vm.snapshot.collectAsState()
@@ -50,7 +54,7 @@ internal fun RuleLab(vm: BoardViewModel, rules: List<RuleItem>) {
             entries.take(count).forEach {
                 Text("${format.format(java.util.Date(it.getLong("time")))} · ${it.getString("text")}", style = MaterialTheme.typography.bodySmall)
             }
-            if (count < entries.size) TextButton(onClick = { count += 8 }) { Text("更多记录") }
+            if (count < entries.size) BoardButton(tone = ActionTone.Quiet, onClick = { count += 8 }) { Text("更多记录") }
         }
     }
 }
@@ -79,16 +83,16 @@ private fun Simulation(rules: List<RuleItem>, snapshot: TelemetrySnapshot) {
         RuleNumber("小时", hour, Modifier.weight(1f)) { hour = it }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(connected, { connected = !connected }, { Text(if (connected) "已插线" else "未插线") })
-        FilterChip(lit, { lit = !lit }, { Text(if (lit) "亮屏" else "息屏") })
-        FilterChip(original, { original = !original }, { Text(if (original) "原厂" else "第三方") })
+        Chip(connected, { connected = !connected }, if (connected) "已插线" else "未插线")
+        Chip(lit, { lit = !lit }, if (lit) "亮屏" else "息屏")
+        Chip(original, { original = !original }, if (original) "原厂" else "第三方")
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("6" to "UFCS","5" to "PPS","2" to "SUPERVOOC","1" to "VOOC","3" to "PD","0" to "USB").forEach { (code, name) ->
-            FilterChip(protocol == code, { protocol = code }, { Text(name) })
+            Chip(protocol == code, { protocol = code }, name)
         }
     }
-    OutlinedTextField(app, { app = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("前台应用包名") })
+    BoardField(app, { app = it }, Modifier.fillMaxWidth(), singleLine = true, label = "前台应用包名")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         RuleNumber("适配器 W", power, Modifier.weight(1f)) { power = it }
         RuleNumber("升温 ℃/分", rise, Modifier.weight(1f)) { rise = it }
@@ -98,7 +102,7 @@ private fun Simulation(rules: List<RuleItem>, snapshot: TelemetrySnapshot) {
         RuleNumber("推进秒数", wait, Modifier.weight(1f)) { wait = it }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(enabled = soc.toIntOrNull() in 0..100 && hour.toIntOrNull() in 0..23 &&
+        BoardButton(tone = ActionTone.Primary, enabled = soc.toIntOrNull() in 0..100 && hour.toIntOrNull() in 0..23 &&
             temp.toDoubleOrNull()?.isFinite() == true && wait.toIntOrNull() in 0..86400 && power.toIntOrNull() in 0..1000,
             onClick = {
                 val charger = when (protocol) {
@@ -117,7 +121,7 @@ private fun Simulation(rules: List<RuleItem>, snapshot: TelemetrySnapshot) {
                     prev?.runtime.orEmpty())
                 wasPlugged = connected
             }) { Text("推进模拟") }
-        TextButton(onClick = { result = null; time = 0; wasPlugged = false }) { Text("重置") }
+        BoardButton(tone = ActionTone.Quiet, onClick = { result = null; time = 0; wasPlugged = false }) { Text("重置") }
     }
     result?.let { run ->
         Text("模拟 ${time / 1000}s · ${run.commands.size} 个控制操作")

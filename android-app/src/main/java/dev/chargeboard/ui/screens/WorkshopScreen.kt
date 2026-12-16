@@ -1,8 +1,15 @@
 package dev.chargeboard.ui.screens
 
 import dev.chargeboard.ui.BoardPage
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
+import dev.chargeboard.ui.components.BoardField
+import dev.chargeboard.ui.components.BoardSheet
+import io.github.suqi8.coui.kmp.basic.Chip
+import io.github.suqi8.coui.kmp.basic.IconButton
+import io.github.suqi8.coui.kmp.basic.SegmentButton
+import io.github.suqi8.coui.kmp.basic.Switch
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,25 +44,11 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
@@ -88,7 +80,7 @@ import dev.chargeboard.ui.theme.LocalSemanticColors
 import dev.chargeboard.ui.theme.MonoStyle
 import org.json.JSONObject
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AutomationSegment(
     vm: BoardViewModel,
@@ -161,7 +153,8 @@ internal fun AutomationSegment(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    BoardButton(
+                        tone = ActionTone.Primary,
                         onClick = {
                             editingRule = RuleItem(
                                 id = "rule_${System.currentTimeMillis()}",
@@ -177,7 +170,7 @@ internal fun AutomationSegment(
                         Spacer(Modifier.width(4.dp))
                         Text("新建自定义规则")
                     }
-                    OutlinedButton(
+                    BoardButton(
                         onClick = { vm.updateRules(RuleItem.defaultPresets()) },
                     ) { Text("恢复模板") }
                 }
@@ -217,12 +210,12 @@ internal fun AutomationSegment(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { editingRule = rule }) {
+                    BoardButton(tone = ActionTone.Quiet, onClick = { editingRule = rule }) {
                         Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("编辑条件/动作")
                     }
-                    TextButton(onClick = {
+                    BoardButton(tone = ActionTone.Quiet, onClick = {
                         vm.updateRules(rules.filterNot { it.id == rule.id })
                     }) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -252,7 +245,7 @@ internal fun AutomationSegment(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RuleEditorSheet(
     initial: RuleItem,
@@ -292,9 +285,8 @@ private fun RuleEditorSheet(
     var nodeA by remember { mutableStateOf(initial.nodeActiveVal) }
     var nodeR by remember { mutableStateOf(initial.nodeRestoreVal) }
 
-    ModalBottomSheet(
+    BoardSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
             modifier = Modifier
@@ -305,12 +297,12 @@ private fun RuleEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("配置自动化规则", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(name, { name = it }, label = { Text("规则名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            BoardField(name, { name = it }, label = "规则名称", singleLine = true, modifier = Modifier.fillMaxWidth())
 
             Text("1. 触发条件 (IF)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ConditionType.entries.forEach { c ->
-                    FilterChip(selected = c in conditions, onClick = {
+                    Chip(selected = c in conditions, onClick = {
                         when {
                             c == ConditionType.PLUG_IN -> {
                                 conditions = listOf(c)
@@ -321,42 +313,42 @@ private fun RuleEditorSheet(
                             c !in conditions -> conditions = conditions + c
                             conditions.size > 1 -> conditions = conditions - c
                         }
-                    }, label = { Text(c.label) })
+                    }, label = c.label)
                 }
             }
             if (conditions.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = !any, onClick = { any = false }, label = { Text("全部满足 AND") })
-                FilterChip(selected = any, onClick = { any = true }, label = { Text("任一满足 OR") })
+                Chip(selected = !any, onClick = { any = false }, label = "全部满足 AND")
+                Chip(selected = any, onClick = { any = true }, label = "任一满足 OR")
             }
             conditions.forEach { cond -> when (cond) {
                 ConditionType.PLUG_IN -> Text("检测到数据线插入的瞬间执行一次。", style = MaterialTheme.typography.bodySmall)
                 ConditionType.SOC_HYSTERESIS -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(upperSoc, { upperSoc = it }, label = { Text("触发电量 %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(lowerSoc, { lowerSoc = it }, label = { Text("恢复电量 %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(upperSoc, { upperSoc = it }, label = "触发电量 %", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(lowerSoc, { lowerSoc = it }, label = "恢复电量 %", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                 }
                 ConditionType.TEMP_HYSTERESIS -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(trigT, { trigT = it }, label = { Text("触发壳温 ℃") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(relT, { relT = it }, label = { Text("恢复壳温 ℃（滞回）") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(trigT, { trigT = it }, label = "触发壳温 ℃", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(relT, { relT = it }, label = "恢复壳温 ℃（滞回）", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
                 }
                 ConditionType.TIME_WINDOW -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(startH, { startH = it }, label = { Text("开始小时 (0-23)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(endH, { endH = it }, label = { Text("结束小时 (0-23)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(startH, { startH = it }, label = "开始小时 (0-23)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(endH, { endH = it }, label = "结束小时 (0-23)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                 }
                 ConditionType.SCREEN_STATE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = screenOn, onClick = { screenOn = true }, label = { Text("亮屏时触发") })
-                    FilterChip(selected = !screenOn, onClick = { screenOn = false }, label = { Text("息屏时触发") })
+                    Chip(selected = screenOn, onClick = { screenOn = true }, label = "亮屏时触发")
+                    Chip(selected = !screenOn, onClick = { screenOn = false }, label = "息屏时触发")
                 }
-                ConditionType.PROTOCOL_MATCH -> OutlinedTextField(protoQ, { protoQ = it }, label = { Text("协议关键词（如 UFCS / PPS / VOOC）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                ConditionType.PROTOCOL_MATCH -> BoardField(protoQ, { protoQ = it }, label = "协议关键词（如 UFCS / PPS / VOOC）", singleLine = true, modifier = Modifier.fillMaxWidth())
                 ConditionType.SOC_RANGE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RuleNumber("电量下界 %", low, Modifier.weight(1f)) { low = it }
                     RuleNumber("电量上界 %", high, Modifier.weight(1f)) { high = it }
                 }
-                ConditionType.FOREGROUND -> OutlinedTextField(app, { app = it }, label = { Text("前台包名，多个用逗号分隔") },
+                ConditionType.FOREGROUND -> BoardField(app, { app = it }, label = "前台包名，多个用逗号分隔",
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
                 ConditionType.ADAPTER -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("原厂","第三方","不限").forEach { k ->
-                            FilterChip(selected = adapter == k, onClick = { adapter = k }, label = { Text(k) })
+                            Chip(selected = adapter == k, onClick = { adapter = k }, label = k)
                         }
                     }
                     RuleNumber("适配器上报功率至少 W（0 不限）", minW) { minW = it }
@@ -364,8 +356,8 @@ private fun RuleEditorSheet(
                 ConditionType.TEMP_RISE -> RuleNumber("壳温升速 ℃/分钟 · 近 10–60 秒", rise) { rise = it }
                 ConditionType.POWER_CHANGE -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        FilterChip(selected = falling, onClick = { falling = true }, label = { Text("下降") })
-                        FilterChip(selected = !falling, onClick = { falling = false }, label = { Text("上升") })
+                        Chip(selected = falling, onClick = { falling = true }, label = "下降")
+                        Chip(selected = !falling, onClick = { falling = false }, label = "上升")
                     }
                     RuleNumber("约 10 秒内净功率变化 W", change) { change = it }
                 }
@@ -382,7 +374,7 @@ private fun RuleEditorSheet(
             Text("2. 执行动作 (THEN)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ActionType.entries.forEach { a ->
-                    FilterChip(selected = a in actions, enabled = ConditionType.PLUG_IN !in conditions || a == ActionType.RELEASE_ALL,
+                    Chip(selected = a in actions, enabled = ConditionType.PLUG_IN !in conditions || a == ActionType.RELEASE_ALL,
                         onClick = {
                             actions = when {
                                 a == ActionType.RELEASE_ALL || ActionType.RELEASE_ALL in actions -> listOf(a)
@@ -390,7 +382,7 @@ private fun RuleEditorSheet(
                                 actions.size > 1 -> actions - a
                                 else -> actions
                             }
-                        }, label = { Text(a.label) })
+                        }, label = a.label)
                 }
             }
             actions.forEach { act -> when (act) {
@@ -400,26 +392,26 @@ private fun RuleEditorSheet(
                 ActionType.MMI_PAUSE, ActionType.BYPASS_CHARGE ->
                     Text("条件满足时自动施加，条件退出或拔线后自动还原原厂状态。", style = MaterialTheme.typography.bodySmall)
                 ActionType.SLOW_CHARGE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(slowW, { slowW = it }, label = { Text("目标功率 W") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(slowP, { slowP = it }, label = { Text("触发比例 %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(slowW, { slowW = it }, label = "目标功率 W", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(slowP, { slowP = it }, label = "触发比例 %", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                 }
                 ActionType.FORCE_GROUP -> {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("UFCS_CURR", "VOOC_CURR", "PPS_CURR", "WIRED_FCC", "WIRED_ICL", "COOL_DOWN").forEach { g ->
-                            FilterChip(selected = grp == g, onClick = { grp = g }, label = { Text(g, style = MaterialTheme.typography.labelSmall) })
+                            Chip(selected = grp == g, onClick = { grp = g }, label = g)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(grp, { grp = it }, label = { Text("投票组名") }, singleLine = true, modifier = Modifier.weight(1.2f))
-                        OutlinedTextField(grpVal, { grpVal = it }, label = { Text("目标限值") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        BoardField(grp, { grp = it }, label = "投票组名", singleLine = true, modifier = Modifier.weight(1.2f))
+                        BoardField(grpVal, { grpVal = it }, label = "目标限值", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                     }
                 }
-                ActionType.COOL_DOWN -> OutlinedTextField(cdLvl, { cdLvl = it }, label = { Text("CoolDown 档位 (0..27)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
+                ActionType.COOL_DOWN -> BoardField(cdLvl, { cdLvl = it }, label = "CoolDown 档位 (0..27)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth())
                 ActionType.WRITE_NODE -> {
-                    OutlinedTextField(nodeK, { nodeK = it }, label = { Text("节点路径或 setting:键") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    BoardField(nodeK, { nodeK = it }, label = "节点路径或 setting:键", singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(nodeA, { nodeA = it }, label = { Text("触发写入值") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(nodeR, { nodeR = it }, label = { Text("恢复写入值") }, singleLine = true, modifier = Modifier.weight(1f))
+                        BoardField(nodeA, { nodeA = it }, label = "触发写入值", singleLine = true, modifier = Modifier.weight(1f))
+                        BoardField(nodeR, { nodeR = it }, label = "恢复写入值", singleLine = true, modifier = Modifier.weight(1f))
                     }
                 }
             } }
@@ -442,7 +434,8 @@ private fun RuleEditorSheet(
                 else -> null
             }
             if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-            Button(
+            BoardButton(
+                tone = ActionTone.Primary,
                 enabled = error == null,
                 onClick = {
                     val trig = trigT.toDoubleOrNull() ?: 40.0
@@ -484,7 +477,6 @@ private fun RuleEditorSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PinsAndMacrosSegment(vm: BoardViewModel) {
     val pins by vm.pinnedControls.collectAsState()
@@ -502,7 +494,7 @@ internal fun PinsAndMacrosSegment(vm: BoardViewModel) {
                 subtitle = "支持自动同步至 Root 侧 Profile（重装 App 不丢失）",
                 icon = Icons.Rounded.PushPin,
                 trailing = {
-                    FilledTonalButton(onClick = { showMacroBuilder = true }) {
+                    BoardButton(onClick = { showMacroBuilder = true }) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("新建组合宏")
@@ -591,23 +583,22 @@ internal fun PinsAndMacrosSegment(vm: BoardViewModel) {
         val steps = remember { mutableStateListOf<Pair<String, JSONObject>>() }
         var macroName by remember { mutableStateOf("自定义组合宏") }
         var stepVal by remember { mutableStateOf("1") }
-        ModalBottomSheet(
+        BoardSheet(
             onDismissRequest = { showMacroBuilder = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("可视化事务宏编排器", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(macroName, { macroName = it }, label = { Text("宏名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                BoardField(macroName, { macroName = it }, label = "宏名称", singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (candidates.isEmpty()) {
                     Text("请先在「硬件浏览器」或「功率归因」固定至少一个非命令型控件，再在此组合为事务宏。", style = MaterialTheme.typography.bodySmall)
                 } else {
-                    OutlinedTextField(stepVal, { stepVal = it }, label = { Text("下一步拟写入的值") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    BoardField(stepVal, { stepVal = it }, label = "下一步拟写入的值", singleLine = true, modifier = Modifier.fillMaxWidth())
                     Text("点击下方已固定控件追加步骤：", style = MaterialTheme.typography.labelMedium)
                     candidates.forEach { c ->
-                        FilledTonalButton(
+                        BoardButton(
                             onClick = {
                                 val op = JSONObject(c.action.toString()).put("value", stepVal.ifBlank { c.high })
                                 steps.add("${c.name} → ${op.optString("value")}" to op)
@@ -626,7 +617,8 @@ internal fun PinsAndMacrosSegment(vm: BoardViewModel) {
                                 }
                             }
                         }
-                        Button(
+                        BoardButton(
+                            tone = ActionTone.Primary,
                             onClick = {
                                 val next = pins.toMutableList()
                                 next += PinnedControl(
@@ -647,7 +639,7 @@ internal fun PinsAndMacrosSegment(vm: BoardViewModel) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HardwareBrowserSegment(
     vm: BoardViewModel,
@@ -693,24 +685,24 @@ internal fun HardwareBrowserSegment(
                 subtitle = "支持自定义关键词查询 dmesg / logcat 及任意 dumpsys 服务",
                 icon = Icons.Rounded.BugReport,
             ) {
-                OutlinedTextField(
+                BoardField(
                     value = customLogFilter,
                     onValueChange = { customLogFilter = it },
-                    label = { Text("日志过滤关键词（逗号分隔，留空查全部）") },
+                    label = "日志过滤关键词（逗号分隔，留空查全部）",
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(onClick = {
+                    BoardButton(onClick = {
                         vm.fetchLog("dmesg", customLogFilter) { logViewer = "dmesg ($customLogFilter)" to it }
                     }) { Text("dmesg") }
-                    FilledTonalButton(onClick = {
+                    BoardButton(onClick = {
                         vm.fetchLog("logcat", customLogFilter) { logViewer = "logcat ($customLogFilter)" to it }
                     }) { Text("logcat") }
-                    OutlinedButton(onClick = { vm.fetchDumpsys("battery") { logViewer = "dumpsys battery" to it } }) { Text("Battery") }
-                    OutlinedButton(onClick = { vm.fetchDumpsys("power") { logViewer = "dumpsys power" to it } }) { Text("Power") }
-                    OutlinedButton(onClick = { vm.fetchDumpsys("thermalservice") { logViewer = "dumpsys thermalservice" to it } }) { Text("Thermal") }
-                    OutlinedButton(onClick = {
+                    BoardButton(onClick = { vm.fetchDumpsys("battery") { logViewer = "dumpsys battery" to it } }) { Text("Battery") }
+                    BoardButton(onClick = { vm.fetchDumpsys("power") { logViewer = "dumpsys power" to it } }) { Text("Power") }
+                    BoardButton(onClick = { vm.fetchDumpsys("thermalservice") { logViewer = "dumpsys thermalservice" to it } }) { Text("Thermal") }
+                    BoardButton(onClick = {
                         vm.fetchDumpsys("activity", listOf("service", "com.oplus.battery/.OplusBatteryService", "getCurThermalPolicy")) {
                             logViewer = "OplusBatteryService Policy" to it
                         }
@@ -730,10 +722,10 @@ internal fun HardwareBrowserSegment(
                 subtitle = "点击查看所有投票来源、下发强制或固定到首页",
                 icon = Icons.Rounded.Terminal,
             ) {
-                OutlinedTextField(
+                BoardField(
                     value = votableQuery,
                     onValueChange = { votableQuery = it },
-                    placeholder = { Text("搜索投票组，如 UFCS / FV / COOL / DISABLE…") },
+                    placeholder = "搜索投票组，如 UFCS / FV / COOL / DISABLE…",
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -787,7 +779,7 @@ internal fun HardwareBrowserSegment(
                 trailing = {
                     val parent = currentDir.substringBeforeLast('/', "")
                     if (currentDir.startsWith("/") && parent.isNotEmpty() && (parent == "/sys" || parent == "/proc" || parent.startsWith("/sys/") || parent.startsWith("/proc/"))) {
-                        TextButton(onClick = { openDir(parent) }) {
+                        BoardButton(tone = ActionTone.Quiet, onClick = { openDir(parent) }) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(3.dp))
                             Text("上级")
@@ -798,26 +790,26 @@ internal fun HardwareBrowserSegment(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     quickRoots.forEach { r ->
                         val short = r.removePrefix("/sys/class/").removePrefix("/sys/firmware/devicetree/base/")
-                        FilterChip(
+                        Chip(
                             selected = currentDir == r,
                             onClick = {
                                 dirFilter = ""
                                 openDir(r)
                             },
-                            label = { Text(short, style = MaterialTheme.typography.labelSmall) },
+                            label = short,
                         )
                     }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    BoardField(
                         value = dirFilter,
                         onValueChange = { dirFilter = it },
-                        placeholder = { Text("过滤当前目录项…") },
+                        placeholder = "过滤当前目录项…",
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    FilledTonalButton(onClick = { openDir(currentDir, dirFilter) }) { Text("筛选") }
+                    BoardButton(onClick = { openDir(currentDir, dirFilter) }) { Text("筛选") }
                 }
 
                 if (loadingDir) {
@@ -886,9 +878,8 @@ internal fun HardwareBrowserSegment(
         var opaqueMode by remember(entry.key) { mutableStateOf(false) }
         var showPinSheet by remember { mutableStateOf(false) }
 
-        ModalBottomSheet(
+        BoardSheet(
             onDismissRequest = { inspectedEntry = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
@@ -907,22 +898,22 @@ internal fun HardwareBrowserSegment(
                         modifier = Modifier.padding(12.dp),
                     )
                 }
-                OutlinedButton(onClick = { vm.readSingleNode(entry.key) { inspectedValue = it } }) { Text("重新读取") }
+                BoardButton(onClick = { vm.readSingleNode(entry.key) { inspectedValue = it } }) { Text("重新读取") }
 
                 if (dev.chargeboard.history.isTraceNode(entry.key)) {
                     val nodes by vm.traceNodes.collectAsState()
                     val numeric = inspectedValue?.trim()?.toDoubleOrNull()?.isFinite() == true
-                    OutlinedButton(onClick = { vm.toggleTraceNode(entry.key) }, enabled = numeric || entry.key in nodes) {
+                    BoardButton(onClick = { vm.toggleTraceNode(entry.key) }, enabled = numeric || entry.key in nodes) {
                         Text(when { entry.key in nodes -> "移出会话曲线"; numeric -> "加入会话曲线"; else -> "仅数值节点可加入曲线" })
                     }
                 }
 
                 if (entry.write) {
                     HorizontalDivider()
-                    OutlinedTextField(
+                    BoardField(
                         value = writeVal,
                         onValueChange = { writeVal = it },
-                        label = { Text("目标写入值") },
+                        label = "目标写入值",
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -933,7 +924,8 @@ internal fun HardwareBrowserSegment(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
+                        BoardButton(
+                            tone = ActionTone.Primary,
                             onClick = {
                                 vm.writeSingleNode(entry.key, writeVal, opaqueMode)
                                 inspectedEntry = null
@@ -941,7 +933,7 @@ internal fun HardwareBrowserSegment(
                             modifier = Modifier.weight(1f),
                         ) { Text("写入") }
                         if (!entry.key.startsWith("prop:")) {
-                            OutlinedButton(
+                            BoardButton(
                                 onClick = { showPinSheet = true },
                                 modifier = Modifier.weight(1f),
                             ) { Text("固定到首页") }
@@ -1010,7 +1002,6 @@ internal fun HardwareBrowserSegment(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PinConfigSheet(
     initial: PinnedControl,
@@ -1023,33 +1014,25 @@ private fun PinConfigSheet(
     var low by remember { mutableStateOf(initial.low) }
     var unit by remember { mutableStateOf(initial.unit) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    BoardSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("配置快捷控件", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(name, { name = it }, label = { Text("显示名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                listOf("开关", "滑块", "一键动作").forEachIndexed { i, label ->
-                    SegmentedButton(
-                        selected = kind == i,
-                        onClick = { kind = i },
-                        shape = SegmentedButtonDefaults.itemShape(i, 3),
-                        label = { Text(label) },
-                    )
-                }
-            }
+            BoardField(name, { name = it }, label = "显示名称", singleLine = true, modifier = Modifier.fillMaxWidth())
+            SegmentButton(listOf("开关", "滑块", "一键动作"), kind, { kind = it }, Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(high, { high = it }, label = { Text(if (kind == 1) "最大值" else "开启/动作值") }, singleLine = true, modifier = Modifier.weight(1f))
+                BoardField(high, { high = it }, label = if (kind == 1) "最大值" else "开启/动作值", singleLine = true, modifier = Modifier.weight(1f))
                 if (kind != 2) {
-                    OutlinedTextField(low, { low = it }, label = { Text(if (kind == 1) "最小值" else "关闭值") }, singleLine = true, modifier = Modifier.weight(1f))
+                    BoardField(low, { low = it }, label = if (kind == 1) "最小值" else "关闭值", singleLine = true, modifier = Modifier.weight(1f))
                 }
             }
             if (kind == 1) {
-                OutlinedTextField(unit, { unit = it }, label = { Text("单位（可选，如 mA / W）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                BoardField(unit, { unit = it }, label = "单位（可选，如 mA / W）", singleLine = true, modifier = Modifier.fillMaxWidth())
             }
-            Button(
+            BoardButton(
+                tone = ActionTone.Primary,
                 onClick = {
                     onSave(initial.copy(name = name.trim().ifBlank { initial.name }, kind = kind, high = high.trim(), low = low.trim(), unit = unit.trim()))
                 },

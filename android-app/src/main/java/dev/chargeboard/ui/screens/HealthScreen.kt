@@ -1,6 +1,8 @@
 package dev.chargeboard.ui.screens
 
 import dev.chargeboard.ui.BoardPage
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
@@ -22,13 +24,11 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,7 +48,6 @@ import dev.chargeboard.BoardViewModel
 import dev.chargeboard.ui.components.TonalCard
 import dev.chargeboard.ui.theme.LocalSemanticColors
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HealthScreen(vm: BoardViewModel, page: BoardPage) {
     val metrics by vm.healthMetrics.collectAsState()
@@ -73,7 +72,7 @@ internal fun HealthScreen(vm: BoardViewModel, page: BoardPage) {
             var selected by rememberSaveable { mutableStateOf<Long?>(null) }
             val index = sessions.indexOfFirst { it.first().timeMs == selected }.coerceAtLeast(0)
             TonalCard(title = "充电历史", icon = Icons.Rounded.MonitorHeart, trailing = {
-                TextButton(onClick = vm::loadArchive, enabled = message != "读取中…") {
+                BoardButton(tone = ActionTone.Quiet, onClick = vm::loadArchive, enabled = message != "读取中…") {
                     Icon(Icons.Rounded.Refresh, null, Modifier.size(16.dp))
                     Text(if (archive == null) "读取" else "刷新")
                 }
@@ -89,9 +88,9 @@ internal fun HealthScreen(vm: BoardViewModel, page: BoardPage) {
                     val date = remember { java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.ROOT) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(enabled = index < sessions.lastIndex, onClick = { selected = sessions[index + 1].first().timeMs }) { Text("更早") }
+                        BoardButton(tone = ActionTone.Quiet, enabled = index < sessions.lastIndex, onClick = { selected = sessions[index + 1].first().timeMs }) { Text("更早") }
                         Text("${index + 1} / ${sessions.size}", style = MaterialTheme.typography.labelLarge)
-                        TextButton(enabled = index > 0, onClick = { selected = sessions[index - 1].first().timeMs }) { Text("更新") }
+                        BoardButton(tone = ActionTone.Quiet, enabled = index > 0, onClick = { selected = sessions[index - 1].first().timeMs }) { Text("更新") }
                     }
                     Text("${date.format(java.util.Date(start.timeMs))} 至 ${date.format(java.util.Date(end.timeMs))}",
                         style = MaterialTheme.typography.bodyMedium)
@@ -110,7 +109,7 @@ internal fun HealthScreen(vm: BoardViewModel, page: BoardPage) {
                 subtitle = "电量计、循环次数、SOH、Type-C 热敏与故障码",
                 icon = Icons.Rounded.MonitorHeart,
                 trailing = {
-                    TextButton(onClick = { vm.loadHealth() }) {
+                    BoardButton(tone = ActionTone.Quiet, onClick = { vm.loadHealth() }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(3.dp))
                         Text("刷新")

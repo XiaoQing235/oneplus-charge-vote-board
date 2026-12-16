@@ -1,6 +1,9 @@
 package dev.chargeboard.ui.screens
 
 import dev.chargeboard.ui.BoardPage
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
+import io.github.suqi8.coui.kmp.basic.Switch
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,17 +32,12 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -310,7 +308,7 @@ fun DashboardScreen(
                 title = "功率与壳温",
                 icon = Icons.AutoMirrored.Rounded.ShowChart,
                 trailing = {
-                    TextButton(onClick = { vm.sampleNow(true) }) {
+                    BoardButton(tone = ActionTone.Quiet, onClick = { vm.sampleNow(true) }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("刷新")
@@ -395,7 +393,7 @@ fun DashboardScreen(
                             }
                         }
                         if (showAll || visible.size < displayGroups.size) {
-                            TextButton(onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
+                            BoardButton(tone = ActionTone.Quiet, onClick = { showAll = !showAll }, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (showAll) "只看关键组" else "查看全部 ${displayGroups.size} 组")
                             }
                         }
@@ -447,9 +445,9 @@ fun DashboardScreen(
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(30, 60, 120).forEach { sec ->
-                        FilledTonalButton(onClick = { vm.startRecording(sec) }) { Text("${sec}s") }
+                        BoardButton(onClick = { vm.startRecording(sec) }) { Text("${sec}s") }
                     }
-                    OutlinedButton(
+                    BoardButton(
                         onClick = { onExportJson(vm.getRecordedJson(), "charge-samples.json") },
                         enabled = recordedCount > 0,
                     ) { Text("导出采样") }
@@ -528,8 +526,8 @@ private fun PinnedControlRow(
                         checked = liveValue == pin.high,
                         onCheckedChange = { checked -> onRun(if (checked) pin.high else pin.low, !checked) },
                     )
-                    3 -> FilledTonalButton(onClick = { onRun("", false) }) { Text("执行组合") }
-                    2 -> FilledTonalButton(onClick = { onRun(pin.high, false) }) { Text("执行") }
+                    3 -> BoardButton(onClick = { onRun("", false) }) { Text("执行组合") }
+                    2 -> BoardButton(onClick = { onRun(pin.high, false) }) { Text("执行") }
                 }
             }
             if (pin.kind == 1) {
@@ -544,7 +542,7 @@ private fun PinnedControlRow(
                     unit = pin.unit,
                     onValueChange = { current = it },
                 )
-                FilledTonalButton(onClick = { onRun(current.toString(), false) }, modifier = Modifier.align(Alignment.End)) {
+                BoardButton(onClick = { onRun(current.toString(), false) }, modifier = Modifier.align(Alignment.End)) {
                     Text("应用")
                 }
             }
