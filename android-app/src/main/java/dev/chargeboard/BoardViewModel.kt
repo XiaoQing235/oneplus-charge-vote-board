@@ -904,6 +904,25 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     private val _replay = MutableStateFlow<TraceSession?>(null)
     val replay = _replay.asStateFlow()
     private var replayLoad: Job? = null
+    private val _comparisonLink = MutableStateFlow<LinkReport?>(null)
+    val comparisonLink = _comparisonLink.asStateFlow()
+    private var linkJob: Job? = null
+
+    fun compareLink(id: Long?) {
+        linkJob?.cancel()
+        _comparisonLink.value = null
+        if (id == null) return
+        linkJob = viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val frames = traceFiles(getApplication()).read(id).frames
+                    require(frames.isNotEmpty()) { "此会话无有效采样" }
+                    linkReport(frames)
+                }
+            }.onSuccess { _comparisonLink.value = it }
+                .onFailure { if (isActive) emitMessage("无法读取对比会话 · ${it.message}") }
+        }
+    }
 
     fun setTracing(enabled: Boolean) {
         prefs.edit().putBoolean(TRACE_ENABLED, enabled).apply()

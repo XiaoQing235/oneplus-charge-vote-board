@@ -36,13 +36,14 @@ data class TraceFrame(
     val events: List<LinkEvent> = emptyList(),
     val scene: String? = null,
     val gear: Int? = null,
+    val direction: String? = null,
 ) {
     val vote get() = votes[group]
     fun json() = jsonObj(
         "time" to time, "protocol" to protocol, "group" to group, "values" to JSONObject(values),
         "votes" to JSONObject(votes.mapValues { it.value.json() }), "adapter" to adapter, "request" to requested,
         "plc" to plc, "screen" to screenOn, "faults" to faults, "events" to JSONArray(events.map { it.json() }),
-        "scene" to scene, "gear" to gear,
+        "scene" to scene, "gear" to gear, "direction" to direction,
     )
 
     companion object {
@@ -58,7 +59,7 @@ data class TraceFrame(
                         clients.keys().asSequence().associateWith { clients.getInt(it) })
                 }, o.optStringOrNull("adapter"), o.opt("request") as? Boolean, o.optIntOrNull("plc"),
                 o.opt("screen") as? Boolean, o.optLong("faults"),
-                o.getJSONArray("events").objects().map(LinkEvent::parse), o.optStringOrNull("scene"), o.optIntOrNull("gear"))
+                o.getJSONArray("events").objects().map(LinkEvent::parse), o.optStringOrNull("scene"), o.optIntOrNull("gear"), o.optStringOrNull("direction"))
         }
 
         fun capture(s: TelemetrySnapshot, screen: Boolean, events: List<LinkEvent>, custom: Map<String, Double>): TraceFrame {
@@ -84,11 +85,16 @@ data class TraceFrame(
                 add("CoolDown", s.coolDown)
                 add("左热敏 mV", s.path.leftMv)
                 add("右热敏 mV", s.path.rightMv)
-                add(IMP, events.lastOrNull { it.impedance != null }?.impedance)
+                add(IMP, events.lastOrNull { it.impedance != null && it.pumpMv == null }?.impedance)
+                events.lastOrNull { it.pumpMv != null }?.let { pump ->
+                    add("VAC 路径 mΩ", pump.impedance)
+                    add("VAC mV", pump.pumpMv)
+                    add("IIN mA", pump.pumpMa)
+                }
                 custom.forEach { (key, value) -> add(key, value) }
             }
             return TraceFrame(s.timestampMs, s.activeProtocolLabel, s.currentGroup, values, votes, s.adapterKind,
-                s.bypassRequest, s.plcStatus, screen, s.notifyCode, events, s.policyCategory, s.policyGear)
+                s.bypassRequest, s.plcStatus, screen, s.notifyCode, events, s.policyCategory, s.policyGear, s.path.portDirection)
         }
     }
 }

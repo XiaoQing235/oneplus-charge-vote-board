@@ -31,6 +31,23 @@ class TraceTest {
         assertNull(analyzeTrace(listOf(frame)).netWh)
     }
 
+    @Test fun cableReportSeparatesInputResistanceFromPumpAndMissingPlug() {
+        val offer = frame.copy(events = listOf(LinkEvent(500,"检测到插线"), LinkEvent(600,"标记",cable="V6")),
+            votes = mapOf(frame.group to RecordedVote("CABLE_MAX_VOTER",4000)))
+        val changed = frame.copy(time = 3000, protocol = "PPS", events = listOf(
+            LinkEvent(2000, "UFCS 输入路径 13 mΩ",impedance=13),
+            LinkEvent(2300, "路径 84 mΩ",impedance=84,pumpMv=9000),
+            LinkEvent(2400,"电源硬复位",true)))
+        val report = linkReport(listOf(offer,changed))
+        assertEquals(500L,report.toFastMs)
+        assertEquals(2000L,report.cableLimitMs)
+        assertEquals(1,report.resets)
+        assertEquals(1,report.fallbackCount)
+        assertEquals(13..13,report.pathOhms["UFCS"])
+        assertEquals(84..84,report.pathOhms["VAC 路径"])
+        assertNull(linkReport(listOf(frame)).toFastMs)
+    }
+
     @Test fun recordCustomChannelsWithoutInventingMissingData() {
         val sample = TelemetrySnapshot(timestampMs = 1234, usbOnline = true, protocolType = "6", fastChargeClass = 3,
             plcRaw = "status=3", groups = mapOf("UFCS_CURR" to VotableInfo("UFCS_CURR","STEP_VOTER","Min",1500)))

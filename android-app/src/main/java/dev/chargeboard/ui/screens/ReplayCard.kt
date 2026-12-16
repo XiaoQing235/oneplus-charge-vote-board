@@ -84,9 +84,44 @@ fun ReplayCard(vm: BoardViewModel) {
         if (current == null) Text("暂无本机记录，请在仪表盘开启充电会话记录。")
         else {
             if (current.unreadable > 0) Text("已跳过 ${current.unreadable} 条损坏或未写完的记录。")
-            if (current.frames.isNotEmpty()) key(current.id) { ReplayContent(current) }
+            if (current.frames.isNotEmpty()) key(current.id) {
+                CompareLinks(vm, current, sessions)
+                ReplayContent(current)
+            }
         }
     }
+}
+
+@Composable
+private fun CompareLinks(vm: BoardViewModel, session: TraceSession, sessions: List<Long>) {
+    var expanded by remember { mutableStateOf(false) }
+    val other by vm.comparisonLink.collectAsState()
+    val date = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.ROOT) }
+    FilterChip(selected = expanded, onClick = { expanded = !expanded }, label = { Text("线材、阻抗与协商对比") })
+    if (!expanded) return
+    val current = remember(session) { linkReport(session.frames) }
+    val comparison = other?.takeIf { it.start != current.start }
+    if (sessions.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(comparison == null, { vm.compareLink(null) }, { Text("仅当前") })
+        sessions.filter { it != session.id }.forEach { id ->
+            FilterChip(comparison?.start == id, { vm.compareLink(id) }, { Text(date.format(Date(id))) })
+        }
+    }
+    val reports = listOfNotNull(current, comparison)
+    fun describe(body: (LinkReport) -> String) = reports.joinToString("\n", transform = body)
+    Reading("记录起点", describe { date.format(Date(it.start)) + " · ${it.startSoc ?: "—"}%" })
+    Reading("插头方向", describe { it.orientation ?: "—" })
+    Reading("线材标记", describe { it.cable ?: "未捕获" })
+    Reading("协议变化", describe { it.protocols.take(12).joinToString(" → ") + if (it.protocols.size > 12) " …" else "" })
+    Reading("插线到快充采样", describe { row -> row.toFastMs?.let { "%.2f 秒".format(it / 1000.0) } ?: "缺少起点或快充帧" })
+    Reading("快充切换 / 复位", describe { "${it.fallbackCount} / ${it.resets} 次" })
+    Reading("输入 / 电池峰值", describe { "${watts(it.peakInput)} / ${watts(it.peakNet)}" })
+    Reading("电池最高温升", describe { row -> row.tempRise?.let { "%.1f℃".format(it) } ?: "—" })
+    Reading("路径阻抗", describe { row -> row.pathOhms.entries.joinToString { "${it.key} ${it.value} mΩ" }.ifBlank { "未捕获" } })
+    Reading("左 / 右热敏 mV", describe { "${it.leftRange ?: "—"} / ${it.rightRange ?: "—"}" })
+    Reading("线材 / 阻抗主导时长", describe { "${duration(it.cableLimitMs)} / ${duration(it.resistanceLimitMs)}" })
+    Text("每项先列当前记录，再列所选对比记录。阻抗包含接口及内部路径，比较时需考虑温度、电量、负载和协议差异。",
+        style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -140,7 +175,7 @@ private fun ReplayContent(session: TraceSession) {
         val before = frames.getOrNull(m.index - 1)
         val after = frames.getOrNull(m.index + 1)
         Column(Modifier.fillMaxWidth().clickable { selected = m.index }.padding(vertical = 5.dp)) {
-            Text("${wallTime(m.event.timeMs)} · ${m.event.label}", style = MaterialTheme.typography.bodyMedium,
+            Text("${wallTime(m.event.timeMs)}.%03d · ".format(m.event.timeMs % 1000) + m.event.label, style = MaterialTheme.typography.bodyMedium,
                 color = if (cursor == m.index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             if (m.event.abnormal) Text("前后帧 · ${watts(before?.values?.get(NET))} → ${watts(frames[m.index].values[NET])} → ${watts(after?.values?.get(NET))}",
                 style = MaterialTheme.typography.bodySmall)

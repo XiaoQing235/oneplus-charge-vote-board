@@ -184,7 +184,7 @@ class LinkMonitor {
         val prev = lastProtocol
         if (prev != current) {
             changes += LinkEvent(now, if (prev == null) "首个采样协议 · $current" else "$prev → $current",
-                prev in listOf("UFCS", "PPS", "SUPERVOOC") && current !in listOf("UFCS", "PPS", "SUPERVOOC"))
+                prev in listOf("UFCS", "PPS", "SUPERVOOC", "VOOC"))
             lastProtocol = current
             nextPoll = 0
         }
