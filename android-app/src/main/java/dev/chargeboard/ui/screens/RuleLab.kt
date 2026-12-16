@@ -18,7 +18,7 @@ import java.util.Calendar
 import org.json.JSONArray
 
 @Composable
-internal fun RuleNumber(label: String, input: String, modifier: Modifier = Modifier.fillMaxWidth(), update: (String) -> Unit) {
+internal fun RuleNumber(label: String, input: String, modifier: Modifier = Modifier, update: (String) -> Unit) {
     OutlinedTextField(input, update, modifier, label = { Text(label) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 }

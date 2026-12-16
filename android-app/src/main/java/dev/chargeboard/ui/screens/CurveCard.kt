@@ -139,8 +139,8 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
     val shell = snap.shellTempC
     val battery = snap.batteryTempC
     var manual by remember { mutableStateOf(false) }
-    var pct by remember { mutableStateOf(40f) }
-    var temp by remember { mutableStateOf(25f) }
+    var pct by remember { mutableFloatStateOf(40f) }
+    var temp by remember { mutableFloatStateOf(25f) }
     FilterChip(selected = manual, onClick = { manual = !manual }, label = { Text("手动设定对比条件") })
     if (manual) {
         Text("SOC ${pct.toInt()}% · %.1f℃".format(temp))
