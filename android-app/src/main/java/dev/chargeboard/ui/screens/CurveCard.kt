@@ -61,6 +61,9 @@ fun CurveCard(vm: BoardViewModel) {
 private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBranch>, live: Pair<Int, Int>?, snap: TelemetrySnapshot) {
     var pinned by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val active = pinned ?: live ?: b.cells.first { b.steps(it).isNotEmpty() }
+    val digest = remember(b) { b.fingerprint() }
+    val drafts by vm.drafts.collectAsState()
+    val limits = drafts[digest].orEmpty()
     val colors = MaterialTheme.colorScheme
     val max = remember(b) { b.cells.mapNotNull(b::peak).max().toFloat() }
     if (!b.indexed) Text("缺少可核实的数值边界，按驱动分区名展示，停用自动定位。")
@@ -82,7 +85,7 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
                 Text(b.rowLabel(i), Modifier.width(rowWidth), style = MaterialTheme.typography.labelMedium)
                 row.indices.forEach { j ->
                     val cell = i to j
-                    val peak = b.peak(cell)
+                    val peak = limits[cell] ?: b.peak(cell)
                     val chosen = active == cell
                     Surface(onClick = { pinned = cell }, enabled = peak != null,
                         modifier = Modifier.width(cellWidth).heightIn(min = 44.dp), shape = RoundedCornerShape(10.dp),
@@ -90,7 +93,7 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
                         contentColor = if (chosen) colors.onPrimary else colors.onSurface,
                         border = if (live == cell) BorderStroke(2.dp, colors.tertiary) else null) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(6.dp)) {
-                            Text(peak?.let { "%.2f".format(it / 1000.0) } ?: "—", style = MaterialTheme.typography.labelMedium)
+                            Text(peak?.let { "%.2f".format(it / 1000.0) + if (cell in limits) "*" else "" } ?: "—", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -99,6 +102,7 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
     }
     Text("${b.rowLabel(active.first)} · ${b.tempLabel(active.second)} · ${b.steps(active).size} 级",
         style = MaterialTheme.typography.titleSmall)
+    CurveEditor(vm, b, digest, active, limits)
     if (b.phy) Text("PHY 电流按每单位 100 mA 显示。时间和计数保留驱动原值。", style = MaterialTheme.typography.bodySmall)
     Column(Modifier.horizontalScroll(rememberScrollState())) {
         val header = if (b.phy) listOf("目标 mV", "目标 mA", "退出位", "目标时间", "计数")
@@ -115,6 +119,10 @@ private fun CurveGrid(vm: BoardViewModel, b: CurveBranch, tables: List<CurveBran
                 values.forEach { Text("$it", Modifier.width(78.dp), style = MaterialTheme.typography.bodySmall) }
             }
         }
+    }
+    limits[active]?.let { cap ->
+        Text("预演台阶 mA · " + b.steps(active).joinToString(" → ") { minOf(it.currentMa, cap.toLong()).toString() },
+            style = MaterialTheme.typography.bodySmall)
     }
     if (b.path == null) key(active) {
         var detail by remember { mutableStateOf("") }

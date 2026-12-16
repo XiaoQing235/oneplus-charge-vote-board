@@ -964,6 +964,28 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _plans = MutableStateFlow(CurvePlan.decode(prefs.getString("curve_plans", null)))
+    val plans = _plans.asStateFlow()
+    private val _drafts = MutableStateFlow<Map<String, Limits>>(emptyMap())
+    val drafts = _drafts.asStateFlow()
+
+    fun setDraft(signature: String, limits: Limits) {
+        _drafts.value = _drafts.value + (signature to limits)
+    }
+
+    fun savePlan(branch: CurveBranch, digest: String, title: String, limits: Limits) {
+        val version = CurvePlan(branch.id, digest, System.currentTimeMillis(), title.trim().take(48), limits)
+        replacePlans(listOf(version) + _plans.value)
+        emitMessage("已保存本机离线版本")
+    }
+
+    fun deletePlan(plan: CurvePlan) = replacePlans(_plans.value - plan)
+
+    private fun replacePlans(next: List<CurvePlan>) {
+        prefs.edit().putString("curve_plans", JSONArray(next.map { it.json() }).toString()).apply()
+        _plans.value = next
+    }
+
     private val _deviceCurves = MutableStateFlow<List<CurveBranch>>(emptyList())
     val deviceCurves = _deviceCurves.asStateFlow()
     private val _scanStatus = MutableStateFlow("")

@@ -2,6 +2,7 @@ package dev.chargeboard
 
 import dev.chargeboard.curves.*
 import dev.chargeboard.gateway.*
+import dev.chargeboard.history.*
 import java.io.File
 import org.json.JSONArray
 import org.junit.Assert.*
@@ -24,6 +25,27 @@ class CurvesTest {
         assertEquals("third", CurveLibrary.choose(stock.values, s)?.id)
         assertNull(CurveLibrary.choose(stock.values, s.copy(fastChargeClass = 0)))
         assertTrue(a.differences(stock.getValue("third")).contains("差异 24"))
+    }
+
+    @Test fun plansStayBelowEveryOriginalStepAndReplayOnlyMatchingData() {
+        val table = stock.getValue("oplus")
+        val caps = table.edit(emptyMap(), 0 to 4, Area.COLUMN, 3000)
+        assertEquals(3, caps.size)
+        assertTrue(table.edit(caps, 0 to 0, Area.ALL, null).isEmpty())
+        val p = CurvePlan(table.id, table.fingerprint(), 5L, "A", caps)
+        assertEquals(p, CurvePlan.decode(JSONArray().put(p.json()).toString()).single())
+        val sample = PowerSample(1000, 80.0, Double.NaN, 25.0, 12, "UFCS").forPreview()
+        val estimated = table.preview(caps, listOf(sample, sample.copy(time=6000)), true)
+        assertEquals(5000L, estimated.changedMs)
+        assertEquals(9100, estimated.changes.single().before)
+        val live = sample.copy(group="UFCS_CURR", adapter="原厂", votes=mapOf("UFCS_CURR" to RecordedVote("STEP_VOTER", 5100)))
+        val run = table.preview(caps, listOf(live, live.copy(time=3000), live.copy(time=7000, adapter="第三方"),
+            live.copy(time=10000, votes=mapOf("UFCS_CURR" to RecordedVote("外部强制", 5000))), live.copy(time=12000)), false)
+        assertEquals(6000L, run.changedMs)
+        assertEquals(5000L, run.skipped)
+        assertEquals(5100, run.changes.single().before)
+        assertEquals(3000, run.changes.single().after)
+        assertFalse(run.changes.single().estimated)
     }
 
     @Test fun deviceTablesHaveProtocolSpecificLayoutsAndTemperatureSources() {
