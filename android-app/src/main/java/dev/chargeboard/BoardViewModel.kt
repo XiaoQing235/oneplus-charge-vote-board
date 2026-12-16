@@ -3,6 +3,7 @@ package dev.chargeboard
 import android.app.Application
 import dev.chargeboard.system.ChargeWidget
 import dev.chargeboard.system.ChargeTile
+import dev.chargeboard.system.COMPLETION_ENABLED
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
@@ -252,6 +253,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onForegroundChanged(foreground: Boolean) {
         if (foreground) {
+            syncServicePrefs()
             connectAndRefresh()
             restartPolling()
         } else {
@@ -297,6 +299,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     private fun syncServicePrefs() {
         refreshRuleEvents()
         _tracing.value = prefs.getBoolean(TRACE_ENABLED, false)
+        _completion.value = prefs.getBoolean(COMPLETION_ENABLED, false)
         _automationEnabled.value = prefs.getBoolean("automation", false)
         _overlayEnabled.value = prefs.getBoolean("overlay", false)
         _ruleStatus.value = prefs.getString("rule_status", "守护服务未启动") ?: ""
@@ -880,15 +883,8 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutomationEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("automation", enabled).apply()
         _automationEnabled.value = enabled
-        val ctx = getApplication<Application>()
-        if (enabled) {
-            RuleService.sendAction(ctx, RuleService.ACTION_RULES)
-            emitMessage("自动化守护已启用")
-        } else {
-            if (_tracing.value) RuleService.sendAction(ctx, RuleService.ACTION_RULES)
-            else ctx.stopService(Intent(ctx, RuleService::class.java))
-            emitMessage("自动化守护已停止")
-        }
+        syncMonitoring()
+        emitMessage(if (enabled) "自动化守护已启用" else "自动化守护已停止")
     }
 
     fun setOverlayEnabled(enabled: Boolean) {
@@ -897,6 +893,15 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         if (_automationEnabled.value) {
             RuleService.sendAction(getApplication(), RuleService.ACTION_RULES)
         }
+    }
+
+    private val _completion = MutableStateFlow(prefs.getBoolean(COMPLETION_ENABLED, false))
+    val completion = _completion.asStateFlow()
+
+    fun setCompletion(enabled: Boolean) {
+        prefs.edit().putBoolean(COMPLETION_ENABLED, enabled).apply()
+        _completion.value = enabled
+        syncMonitoring()
     }
 
     private val _tracing = MutableStateFlow(prefs.getBoolean(TRACE_ENABLED, false))
@@ -931,8 +936,12 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     fun setTracing(enabled: Boolean) {
         prefs.edit().putBoolean(TRACE_ENABLED, enabled).apply()
         _tracing.value = enabled
+        syncMonitoring()
+    }
+
+    private fun syncMonitoring() {
         val ctx = getApplication<Application>()
-        if (enabled || _automationEnabled.value) RuleService.sendAction(ctx, RuleService.ACTION_RULES)
+        if (_tracing.value || _automationEnabled.value || _completion.value) RuleService.sendAction(ctx, RuleService.ACTION_RULES)
         else ctx.stopService(Intent(ctx, RuleService::class.java))
     }
 

@@ -48,6 +48,7 @@ fun TraceControls(vm: BoardViewModel, requestNotification: () -> Unit) {
             vm.setTracing(enabled)
         }) },
     ) {
+        CompletionSwitch(vm)
         Text("在「工坊 → 硬件浏览器」加入数值节点，在「档案」回放投票和异常。", style = MaterialTheme.typography.bodySmall)
         if (warning.isNotBlank() && (tracing || live != null)) Text(warning, color = MaterialTheme.colorScheme.error)
         TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "实时曲线 · 自定义 ${nodes.size}/8") }

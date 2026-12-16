@@ -37,7 +37,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User enabled charging rules, session recording and telemetry overlay" />
+                android:value="User enabled charging rules, session recording, completion alerts and telemetry overlay" />
         </service>
         <activity
             android:name=".BoardActivity"

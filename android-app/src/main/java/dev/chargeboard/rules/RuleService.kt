@@ -29,6 +29,8 @@ import android.widget.TextView
 import dev.chargeboard.BoardActivity
 import dev.chargeboard.R
 import dev.chargeboard.system.ChargeWidget
+import dev.chargeboard.system.COMPLETION_ENABLED
+import dev.chargeboard.system.CompletionNotice
 import dev.chargeboard.system.ChargeTile
 import dev.chargeboard.gateway.GatewayClient
 import dev.chargeboard.gateway.HardwareRepo
@@ -48,6 +50,7 @@ class RuleService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
     private val gateway by lazy { GatewayClient(this) }
 
+    private var completion: CompletionNotice? = null
     private val recorder by lazy { TraceRecorder(this) }
     private var nextFull = 0L
     private var pending = false
@@ -71,7 +74,12 @@ class RuleService : Service() {
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (stopping) return
+            if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
+                completion?.observe(intent)
+                return
+            }
             if (intent.action == Intent.ACTION_POWER_DISCONNECTED) {
+                completion?.disconnect()
                 previousPlug = false
                 worker.execute { runCatching { recorder.end(true) }.onFailure(TraceRecorder::reportError) }
             } else if (intent.action == Intent.ACTION_POWER_CONNECTED) {
@@ -97,6 +105,7 @@ class RuleService : Service() {
         registerReceiver(
             powerReceiver,
             IntentFilter().apply {
+                addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -109,7 +118,7 @@ class RuleService : Service() {
         startForeground(NOTIF_ID, buildNotification("充电守护运行中"))
         when (intent?.action) {
             ACTION_QUIT -> {
-                prefs.edit().putBoolean("automation", false).putBoolean(TRACE_ENABLED, false).apply()
+                prefs.edit().putBoolean("automation", false).putBoolean(TRACE_ENABLED, false).putBoolean(COMPLETION_ENABLED, false).apply()
                 releaseAllLeasesSync()
                 stopSelf()
                 return START_NOT_STICKY
@@ -120,18 +129,23 @@ class RuleService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        completion = if (prefs.getBoolean(COMPLETION_ENABLED, false)) {
+            completion ?: CompletionNotice(this)
+        } else null
         requestUpdate()
         return START_STICKY
     }
 
     private fun shouldRun(): Boolean =
-        prefs.getBoolean("automation", false) || prefs.getBoolean(TRACE_ENABLED, false)
+        prefs.getBoolean("automation", false) || prefs.getBoolean(TRACE_ENABLED, false) ||
+            prefs.getBoolean(COMPLETION_ENABLED, false)
 
     private val stepRunnable = object : Runnable {
         override fun run() {
             if (stopping || busy || !shouldRun()) return
             val screenOn = getSystemService(PowerManager::class.java).isInteractive
             val battIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            completion?.observe(battIntent)
             val plugged = (battIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
             val plugEdge = previousPlug == false && plugged
             previousPlug = plugged
@@ -152,15 +166,16 @@ class RuleService : Service() {
                         inputs.clear()
                         runCatching { recorder.end(true) }.onFailure(TraceRecorder::reportError)
                     }
-                    if (plugged && (plugEdge || SystemClock.elapsedRealtime() >= nextFull ||
+                    val needsGateway = plugged && (autoEnabled || recording || leases.isNotEmpty())
+                    if (needsGateway && (plugEdge || SystemClock.elapsedRealtime() >= nextFull ||
                             (autoEnabled && lastConfig != prefs.getString("rules_v2", null)))) {
                         lastSnapshot = HardwareRepo.parseSnapshot(gateway.call("snapshot") as JSONObject)
                         nextFull = SystemClock.elapsedRealtime() + 30_000
                     }
-                    val snap = if (plugged) HardwareRepo.readFastTelemetry(gateway, lastSnapshot) else TelemetrySnapshot()
+                    val snap = if (needsGateway) HardwareRepo.readFastTelemetry(gateway, lastSnapshot) else TelemetrySnapshot()
                     lastSnapshot = snap
-                    if (plugged) ChargeTile.samples.value = snap
-                    ChargeWidget.update(this@RuleService, snap)
+                    if (needsGateway) ChargeTile.samples.value = snap
+                    ChargeWidget.update(this@RuleService, if (needsGateway || !plugged) snap else null)
                     var activeCount = 0
                     val encoded = prefs.getString("rules_v2", null)
                     if (encoded != lastConfig || !plugged) {
@@ -221,8 +236,11 @@ class RuleService : Service() {
                     val ruleTag = if (activeCount > 0) " · 命中 $activeCount 条规则" else ""
 
                     val traceOn = prefs.getBoolean(TRACE_ENABLED, false) || ruleRecord
-                    val statusLine = res.exceptionOrNull()?.message
-                        ?: "$powerText$tempPart$protoPart$ruleTag" + if (traceOn && plugged) " · 记录中" else ""
+                    val notifyOnly = completion != null && !traceOn && !prefs.getBoolean("automation", false)
+                    val statusLine = res.exceptionOrNull()?.message ?: when {
+                        notifyOnly -> if (plugged) "已连接电源 · 等待充满" else "充电完成提醒已开启"
+                        else -> "$powerText$tempPart$protoPart$ruleTag" + if (traceOn && plugged) " · 记录中" else ""
+                    }
 
                     prefs.edit().putString("rule_status", statusLine).apply()
                     getSystemService(NotificationManager::class.java)
@@ -237,7 +255,11 @@ class RuleService : Service() {
                     else if (pending) {
                         pending = false
                         mainHandler.post(this)
-                    } else if (plugged) mainHandler.postDelayed(this, if (traceOn) recorder.delayMs() else 10_000L)
+                    } else if (plugged) mainHandler.postDelayed(this, when {
+                        traceOn -> recorder.delayMs()
+                        notifyOnly -> 60_000L
+                        else -> 10_000L
+                    })
                 }
             }
         }
