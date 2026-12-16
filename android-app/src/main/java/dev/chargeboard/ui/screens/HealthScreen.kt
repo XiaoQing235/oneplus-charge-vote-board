@@ -102,7 +102,7 @@ fun HealthScreen(vm: BoardViewModel) {
         item {
             TonalCard(
                 title = "电量计健康与接口档案",
-                subtitle = "双电芯、循环次数、SOH、Type-C 热敏与故障码",
+                subtitle = "电量计、循环次数、SOH、Type-C 热敏与故障码",
                 icon = Icons.Rounded.MonitorHeart,
                 trailing = {
                     TextButton(onClick = { vm.loadHealth() }) {
@@ -182,6 +182,7 @@ fun HealthScreen(vm: BoardViewModel) {
             }
         }
 
+        item(key = "health-days") { HealthDaysCard(vm) }
         item(key = "curves") { CurveCard(vm) }
     }
 }

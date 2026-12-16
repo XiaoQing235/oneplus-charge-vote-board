@@ -407,7 +407,7 @@ object HardwareRepo {
         )
     }
 
-    fun parseHealth(data: JSONObject): List<HealthMetric> {
+    fun parseHealth(data: JSONObject, model: String = ""): List<HealthMetric> {
         fun firstVal(keys: List<String>): Pair<String, String>? {
             for (k in keys) {
                 val v = data.child(k).optStringOrNull("value")
@@ -450,7 +450,11 @@ object HardwareRepo {
         )
 
         val dual = firstVal(healthKeys["双电芯状态"]!!)?.second
-        metrics += HealthMetric("双电芯健康", dual ?: "未上报")
+        if (model == "PLR110") {
+            metrics += HealthMetric("单电芯 · Ace 6T", "8300 mAh 典型", "额定 8070 mAh · 以电量计实测为准")
+        } else if (!dual.isNullOrBlank()) {
+            metrics += HealthMetric("双电芯状态上报", dual)
+        }
 
         val usbTemp = firstVal(healthKeys["Type-C 温度"]!!)?.second
         val usbTempFmt = usbTemp?.toDoubleOrNull()?.let {

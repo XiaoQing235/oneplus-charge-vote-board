@@ -16,6 +16,7 @@ fun traceFiles(context: Context) = TraceFiles(File(context.filesDir, "traces"))
 
 class TraceRecorder(context: Context) {
     private val files = traceFiles(context)
+    private val health = HealthHistory(context)
     private var monitor = LinkMonitor()
     private var previous = emptySet<LinkEvent>()
     private var active = false
@@ -39,6 +40,7 @@ class TraceRecorder(context: Context) {
             changes += LinkEvent(snapshot.timestampMs, "本段驱动日志不可用", true)
         val frame = TraceFrame.capture(snapshot, screen, changes, extra)
         val id = files.append(frame)
+        val statsError = runCatching { health.capture(frame, client) }.exceptionOrNull()
         previous = observed.events.toSet()
         lastLinkError = observed.error
         if (!active) firstTime = SystemClock.elapsedRealtime()
@@ -46,6 +48,7 @@ class TraceRecorder(context: Context) {
         val recent = _live.value.takeIf { it?.id == id }?.frames.orEmpty()
         _live.value = TraceSession(id, (recent + frame).takeLast(180))
         _warning.value = when {
+            statsError != null -> "健康统计更新失败 · ${statsError.message}"
             extra.size < nodes.size -> "有 ${nodes.size - extra.size} 个自定义节点未返回数值"
             observed.error != null -> "驱动日志不可用，仅记录采样事件"
             else -> ""
@@ -53,7 +56,10 @@ class TraceRecorder(context: Context) {
     }
 
     fun end(disconnected: Boolean) {
-        if (active) files.finish(System.currentTimeMillis(), disconnected)
+        if (active) {
+            files.finish(System.currentTimeMillis(), disconnected)
+            health.finish()
+        }
         active = false
         previous = emptySet()
         lastLinkError = null

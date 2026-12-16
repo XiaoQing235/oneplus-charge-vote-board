@@ -953,12 +953,22 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val healthHistory = HealthHistory(app)
+    private val _healthDays = MutableStateFlow<List<HealthDay>>(emptyList())
+    val healthDays = _healthDays.asStateFlow()
+    private val _gauge = MutableStateFlow<Map<String,String>>(emptyMap())
+    val gauge = _gauge.asStateFlow()
+
     fun loadHealth() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val keys = HardwareRepo.healthKeys.values.flatten().distinct()
+                _healthDays.value = healthHistory.load()
+                val keys = (HardwareRepo.healthKeys.values.flatten() + gaugeKeys).distinct()
                 val raw = gateway.call("read_batch", jsonObj("keys" to JSONArray(keys))) as JSONObject
-                HardwareRepo.parseHealth(raw)
+                _gauge.value = gaugeReading(raw)
+                healthHistory.save(raw)
+                _healthDays.value = healthHistory.load()
+                HardwareRepo.parseHealth(raw, _capabilities.value.model)
             }.onSuccess { _healthMetrics.value = it }
                 .onFailure { emitMessage("读取电池健康失败: ${it.message}") }
         }
