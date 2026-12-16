@@ -182,6 +182,10 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     private val _overlayEnabled = MutableStateFlow(prefs.getBoolean("overlay", false))
     val overlayEnabled = _overlayEnabled.asStateFlow()
 
+    private val _ruleEvents = MutableStateFlow(prefs.getString("rule_events", "[]") ?: "[]")
+    val ruleEvents = _ruleEvents.asStateFlow()
+    fun refreshRuleEvents() { _ruleEvents.value = prefs.getString("rule_events", "[]") ?: "[]" }
+
     private val _activeRuleIds = MutableStateFlow<Set<String>>(emptySet())
     val activeRuleIds = _activeRuleIds.asStateFlow()
 
@@ -289,6 +293,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncServicePrefs() {
+        refreshRuleEvents()
         _tracing.value = prefs.getBoolean(TRACE_ENABLED, false)
         _automationEnabled.value = prefs.getBoolean("automation", false)
         _overlayEnabled.value = prefs.getBoolean("overlay", false)

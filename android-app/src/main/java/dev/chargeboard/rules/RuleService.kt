@@ -31,6 +31,8 @@ import dev.chargeboard.R
 import dev.chargeboard.gateway.GatewayClient
 import dev.chargeboard.gateway.HardwareRepo
 import dev.chargeboard.gateway.TelemetrySnapshot
+import dev.chargeboard.gateway.jsonObj
+import org.json.JSONArray
 import java.util.Calendar
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -50,6 +52,12 @@ class RuleService : Service() {
     private var busy = false
     private var previousPlug: Boolean? = null
     private var lastSnapshot = TelemetrySnapshot()
+    private val inputs = RuleInputs()
+    private var ruleMemory = emptyMap<String, RuleMemory>()
+    private var ruleRecord = false
+    private var ruleOverlay = false
+    private var lastDecision = ""
+    private var lastConfig: String? = null
 
     // Draggable floating power pill
     private var bubble: TextView? = null
@@ -137,46 +145,62 @@ class RuleService : Service() {
                     val leases = loadLeases()
                     val autoEnabled = prefs.getBoolean("automation", false)
                     val recording = prefs.getBoolean(TRACE_ENABLED, false)
-                    val needSample = plugged || leases.isNotEmpty()
-                    if (!recording || !plugged)
-                        runCatching { recorder.end(!plugged) }.onFailure(TraceRecorder::reportError)
-                    if (!plugged) nextFull = 0
-                    if (plugged && (plugEdge || SystemClock.elapsedRealtime() >= nextFull)) {
+                    if (!plugged) {
+                        nextFull = 0
+                        inputs.clear()
+                        runCatching { recorder.end(true) }.onFailure(TraceRecorder::reportError)
+                    }
+                    if (plugged && (plugEdge || SystemClock.elapsedRealtime() >= nextFull ||
+                            (autoEnabled && lastConfig != prefs.getString("rules_v2", null)))) {
                         lastSnapshot = HardwareRepo.parseSnapshot(gateway.call("snapshot") as JSONObject)
                         nextFull = SystemClock.elapsedRealtime() + 30_000
                     }
-                    val snap = if (needSample) HardwareRepo.readFastTelemetry(gateway, lastSnapshot) else TelemetrySnapshot()
+                    val snap = if (plugged) HardwareRepo.readFastTelemetry(gateway, lastSnapshot) else TelemetrySnapshot()
                     lastSnapshot = snap
-                    if (recording && plugged) {
-                        runCatching { recorder.record(gateway, snap, screenOn) }.onFailure(TraceRecorder::reportError)
-                    }
-
                     var activeCount = 0
-                    if (autoEnabled || leases.isNotEmpty()) {
-                        val rules = RuleItem.decodeList(prefs.getString("rules_v2", null))
-                        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                        val eval = RuleEngine.evaluate(
-                            rules = rules,
-                            snapshot = snap,
-                            existingLeases = leases,
-                            automationEnabled = autoEnabled,
-                            plugged = plugged,
-                            plugEdge = plugEdge,
-                            screenOn = screenOn,
-                            hourOfDay = hour,
-                        )
-                        for (cmd in eval.commands) {
-                            gateway.call(cmd.op, cmd.payload, writeChannelHint = true)
-                        }
-                        saveLeases(eval.nextLeases)
-                        activeCount = eval.activeRuleIds.size
-                        prefs.edit()
-                            .putString("active_rule_ids", eval.activeRuleIds.joinToString(","))
-                            .apply()
+                    val encoded = prefs.getString("rules_v2", null)
+                    if (encoded != lastConfig || !plugged) {
+                        ruleMemory = emptyMap()
+                        lastConfig = encoded
                     }
+                    if (autoEnabled || leases.isNotEmpty() || ruleRecord || ruleOverlay) {
+                        val rules = RuleItem.decodeList(encoded)
+                        val needApp = plugged && autoEnabled && rules.any { it.enabled && ConditionType.FOREGROUND in it.conditions }
+                        val foreground = if (needApp) runCatching {
+                            resumedPackage(gateway.call("dumpsys", jsonObj("service" to "activity",
+                                "args" to JSONArray(listOf("activities")))) as String)
+                        }.getOrNull() else null
+                        val signals = inputs.sample(SystemClock.elapsedRealtime(), snap, foreground)
+                        val eval = RuleEngine.evaluate(rules, snap, leases, autoEnabled, plugged, plugEdge, screenOn,
+                            Calendar.getInstance().get(Calendar.HOUR_OF_DAY), signals, ruleMemory)
+                        applyDecision(eval, leases)
+                        ruleMemory = eval.runtime
+                        ruleRecord = eval.recording
+                        ruleOverlay = eval.overlay
+                        activeCount = eval.activeRuleIds.size
+                        val active = rules.filter { it.id in eval.activeRuleIds }
+                        val decision = listOfNotNull(
+                            if (active.isEmpty()) "无生效规则" else "生效 · " + active.joinToString { it.name },
+                            eval.conflicts.joinToString("；").ifEmpty { null },
+                            if (needApp && foreground == null) "前台应用未识别" else null,
+                            if (ruleOverlay && !Settings.canDrawOverlays(this@RuleService)) "未授权悬浮窗" else null,
+                        ).joinToString(" · ")
+                        if (decision != lastDecision || eval.commands.isNotEmpty()) {
+                            logRule(decision + " · ${eval.commands.size} 个控制操作")
+                            lastDecision = decision
+                        }
+                        prefs.edit().putString("active_rule_ids", eval.activeRuleIds.joinToString(",")).apply()
+                    }
+                    if (plugged && (recording || ruleRecord))
+                        runCatching { recorder.record(gateway, snap, screenOn) }.onFailure(TraceRecorder::reportError)
+                    else if (plugged)
+                        runCatching { recorder.end(false) }.onFailure(TraceRecorder::reportError)
                     snap to activeCount
                 }
 
+                res.exceptionOrNull()?.let { e ->
+                    if (prefs.getBoolean("automation", false)) logRule("执行失败 · ${e.message?.take(150)}")
+                }
                 mainHandler.post {
                     busy = false
                     if (stopping) return@post
@@ -192,7 +216,7 @@ class RuleService : Service() {
                     val protoPart = snap?.activeProtocolLabel?.takeIf { plugged && it != "未充电" }?.let { " · $it" }.orEmpty()
                     val ruleTag = if (activeCount > 0) " · 命中 $activeCount 条规则" else ""
 
-                    val traceOn = prefs.getBoolean(TRACE_ENABLED, false)
+                    val traceOn = prefs.getBoolean(TRACE_ENABLED, false) || ruleRecord
                     val statusLine = res.exceptionOrNull()?.message
                         ?: "$powerText$tempPart$protoPart$ruleTag" + if (traceOn && plugged) " · 记录中" else ""
 
@@ -201,7 +225,7 @@ class RuleService : Service() {
                         .notify(NOTIF_ID, buildNotification(statusLine))
 
                     val showOverlay = plugged &&
-                        prefs.getBoolean("overlay", false) &&
+                        (prefs.getBoolean("overlay", false) || ruleOverlay) &&
                         prefs.getBoolean("automation", false)
                     updateOverlay(if (showOverlay) "⚡ $powerText$tempPart$protoPart" else null)
 
@@ -213,6 +237,34 @@ class RuleService : Service() {
                 }
             }
         }
+    }
+
+    private fun logRule(label: String) {
+        val previous = JSONArray(prefs.getString("rule_events", "[]") ?: "[]")
+        if (previous.optJSONObject(0)?.optString("text") == label) return
+        val next = JSONArray().put(jsonObj("time" to System.currentTimeMillis(), "text" to label))
+        for (i in 0 until minOf(99, previous.length())) next.put(previous.get(i))
+        prefs.edit().putString("rule_events", next.toString()).apply()
+    }
+
+    private fun applyDecision(eval: EvalResult, previous: Map<String, RuleLease>) {
+        val ops = eval.batchOps()
+        var owned = previous
+        try {
+            require(ops.size <= 64) { "本次变更超过网关单次 64 项，未下发" }
+            eval.checkBaselines(previous, lastSnapshot)
+            eval.commands.firstOrNull { it.op == "release_all" }?.let {
+                gateway.call(it.op, it.payload)
+                owned = previous.filterValues { lease -> lease.actionType != ActionType.FORCE_GROUP }
+                if (owned != previous) saveLeases(owned)
+            }
+            if (ops.isNotEmpty()) gateway.batch(ops, track = false)
+        } catch (e: Exception) {
+            val remaining = eval.recoverExpired(owned) { gateway.batch(it, track = false) }
+            if (remaining != owned) saveLeases(remaining)
+            throw e
+        }
+        if (eval.nextLeases != owned) saveLeases(eval.nextLeases)
     }
 
     private fun loadLeases(): Map<String, RuleLease> {
@@ -228,14 +280,13 @@ class RuleService : Service() {
     private fun saveLeases(leases: Map<String, RuleLease>) {
         val obj = JSONObject()
         for ((k, v) in leases) obj.put(k, v.toJson())
-        prefs.edit().putString("leases_v2", obj.toString()).commit()
+        check(prefs.edit().putString("leases_v2", obj.toString()).commit()) { "保存规则恢复记录失败" }
     }
 
     private fun releaseAllLeasesSync() {
-        val leases = loadLeases()
-        if (leases.isEmpty()) return
         val future = worker.submit {
             runCatching {
+                val leases = loadLeases()
                 val eval = RuleEngine.evaluate(
                     rules = emptyList(),
                     snapshot = lastSnapshot,
@@ -246,10 +297,8 @@ class RuleService : Service() {
                     screenOn = true,
                     hourOfDay = 0,
                 )
-                for (cmd in eval.commands) {
-                    gateway.call(cmd.op, cmd.payload, writeChannelHint = true)
-                }
-                saveLeases(emptyMap())
+                applyDecision(eval, leases)
+                if (leases.isNotEmpty()) logRule("停止守护 · 恢复 ${leases.size} 项")
                 prefs.edit().putString("active_rule_ids", "").apply()
             }.onFailure {
                 prefs.edit().putString("rule_status", "停止恢复失败: ${it.message}").apply()

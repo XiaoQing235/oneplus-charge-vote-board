@@ -214,6 +214,8 @@ private fun AutomationSegment(
             }
         }
 
+        item(key = "rule-lab") { RuleLab(vm, rules) }
+
         items(rules.size, key = { rules[it].id }) { index ->
             val rule = rules[index]
             val isHit = rule.id in activeIds
@@ -267,6 +269,9 @@ private fun AutomationSegment(
             initial = initial,
             onDismiss = { editingRule = null },
             onSave = { saved ->
+                if (ActionType.OVERLAY in saved.actions && !onRequestOverlayPerm()) {
+                    vm.emitMessage("规则已保存，悬浮显示需要系统授权")
+                }
                 val list = rules.toMutableList()
                 val idx = list.indexOfFirst { it.id == saved.id }
                 if (idx >= 0) list[idx] = saved else list.add(saved)
@@ -285,7 +290,19 @@ private fun RuleEditorSheet(
     onSave: (RuleItem) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial.name) }
-    var cond by remember { mutableStateOf(initial.conditionType) }
+    var conditions by remember { mutableStateOf(initial.conditions) }
+    var any by remember { mutableStateOf(initial.anyCondition) }
+    var priority by remember { mutableStateOf(initial.priority.toString()) }
+    var entry by remember { mutableStateOf(initial.enterSeconds.toString()) }
+    var leave by remember { mutableStateOf(initial.leaveSeconds.toString()) }
+    var low by remember { mutableStateOf(initial.rangeLow.toString()) }
+    var high by remember { mutableStateOf(initial.rangeHigh.toString()) }
+    var app by remember { mutableStateOf(initial.foreground) }
+    var adapter by remember { mutableStateOf(initial.adapterKind) }
+    var minW by remember { mutableStateOf(initial.minAdapterW.toString()) }
+    var rise by remember { mutableStateOf(initial.risePerMinute.toString()) }
+    var change by remember { mutableStateOf(initial.powerChangeW.toString()) }
+    var falling by remember { mutableStateOf(initial.falling) }
     var upperSoc by remember { mutableStateOf(initial.upperSoc.toString()) }
     var lowerSoc by remember { mutableStateOf(initial.lowerSoc.toString()) }
     var trigT by remember { mutableStateOf(initial.triggerTempC.toString()) }
@@ -295,7 +312,7 @@ private fun RuleEditorSheet(
     var screenOn by remember { mutableStateOf(initial.requireScreenOn) }
     var protoQ by remember { mutableStateOf(initial.protocolQuery) }
 
-    var act by remember { mutableStateOf(initial.actionType) }
+    var actions by remember { mutableStateOf(initial.actions) }
     var slowW by remember { mutableStateOf(initial.slowWatts.toString()) }
     var slowP by remember { mutableStateOf(initial.slowPct.toString()) }
     var grp by remember { mutableStateOf(initial.targetGroup) }
@@ -323,10 +340,25 @@ private fun RuleEditorSheet(
             Text("1. 触发条件 (IF)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ConditionType.entries.forEach { c ->
-                    FilterChip(selected = cond == c, onClick = { cond = c }, label = { Text(c.label) })
+                    FilterChip(selected = c in conditions, onClick = {
+                        when {
+                            c == ConditionType.PLUG_IN -> {
+                                conditions = listOf(c)
+                                actions = listOf(ActionType.RELEASE_ALL)
+                                entry = "0"; leave = "0"
+                            }
+                            ConditionType.PLUG_IN in conditions -> conditions = listOf(c)
+                            c !in conditions -> conditions = conditions + c
+                            conditions.size > 1 -> conditions = conditions - c
+                        }
+                    }, label = { Text(c.label) })
                 }
             }
-            when (cond) {
+            if (conditions.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = !any, onClick = { any = false }, label = { Text("全部满足 AND") })
+                FilterChip(selected = any, onClick = { any = true }, label = { Text("任一满足 OR") })
+            }
+            conditions.forEach { cond -> when (cond) {
                 ConditionType.PLUG_IN -> Text("检测到数据线插入的瞬间执行一次。", style = MaterialTheme.typography.bodySmall)
                 ConditionType.SOC_HYSTERESIS -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(upperSoc, { upperSoc = it }, label = { Text("触发电量 %") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
@@ -345,17 +377,57 @@ private fun RuleEditorSheet(
                     FilterChip(selected = !screenOn, onClick = { screenOn = false }, label = { Text("息屏时触发") })
                 }
                 ConditionType.PROTOCOL_MATCH -> OutlinedTextField(protoQ, { protoQ = it }, label = { Text("协议关键词（如 UFCS / PPS / VOOC）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                ConditionType.SOC_RANGE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RuleNumber("电量下界 %", low, Modifier.weight(1f)) { low = it }
+                    RuleNumber("电量上界 %", high, Modifier.weight(1f)) { high = it }
+                }
+                ConditionType.FOREGROUND -> OutlinedTextField(app, { app = it }, label = { Text("前台包名，多个用逗号分隔") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                ConditionType.ADAPTER -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("原厂","第三方","不限").forEach { k ->
+                            FilterChip(selected = adapter == k, onClick = { adapter = k }, label = { Text(k) })
+                        }
+                    }
+                    RuleNumber("适配器上报功率至少 W（0 不限）", minW) { minW = it }
+                }
+                ConditionType.TEMP_RISE -> RuleNumber("壳温升速 ℃/分钟 · 近 10–60 秒", rise) { rise = it }
+                ConditionType.POWER_CHANGE -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        FilterChip(selected = falling, onClick = { falling = true }, label = { Text("下降") })
+                        FilterChip(selected = !falling, onClick = { falling = false }, label = { Text("上升") })
+                    }
+                    RuleNumber("约 10 秒内净功率变化 W", change) { change = it }
+                }
+            } }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RuleNumber("优先级", priority, Modifier.weight(1f)) { priority = it }
+                if (ConditionType.PLUG_IN !in conditions) {
+                    RuleNumber("持续 s", entry, Modifier.weight(1f)) { entry = it }
+                    RuleNumber("退出延迟 s", leave, Modifier.weight(1f)) { leave = it }
+                }
             }
-
+            Text("优先级越大越靠前，同级按列表顺序。拔线和停用立即恢复。", style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             Text("2. 执行动作 (THEN)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ActionType.entries.forEach { a ->
-                    FilterChip(selected = act == a, onClick = { act = a }, label = { Text(a.label) })
+                    FilterChip(selected = a in actions, enabled = ConditionType.PLUG_IN !in conditions || a == ActionType.RELEASE_ALL,
+                        onClick = {
+                            actions = when {
+                                a == ActionType.RELEASE_ALL || ActionType.RELEASE_ALL in actions -> listOf(a)
+                                a !in actions -> actions + a
+                                actions.size > 1 -> actions - a
+                                else -> actions
+                            }
+                        }, label = { Text(a.label) })
                 }
             }
-            when (act) {
-                ActionType.RELEASE_ALL, ActionType.MMI_PAUSE, ActionType.BYPASS_CHARGE ->
+            actions.forEach { act -> when (act) {
+                ActionType.RELEASE_ALL -> Text("命中时一次性释放全部强制，操作本身不自动撤销。")
+                ActionType.RECORD -> Text("命中期间记录电参、投票和事件，独立手动记录不受影响。")
+                ActionType.OVERLAY -> Text("命中期间显示功率胶囊，需要悬浮窗权限。")
+                ActionType.MMI_PAUSE, ActionType.BYPASS_CHARGE ->
                     Text("条件满足时自动施加，条件退出或拔线后自动还原原厂状态。", style = MaterialTheme.typography.bodySmall)
                 ActionType.SLOW_CHARGE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(slowW, { slowW = it }, label = { Text("目标功率 W") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
@@ -380,9 +452,28 @@ private fun RuleEditorSheet(
                         OutlinedTextField(nodeR, { nodeR = it }, label = { Text("恢复写入值") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                 }
+            } }
+            val error = when {
+                priority.toIntOrNull() !in 0..999 || entry.toIntOrNull() !in 0..86400 || leave.toIntOrNull() !in 0..86400 ->
+                    "优先级取 0–999，持续和退出延迟取 0–86400 秒"
+                ConditionType.SOC_RANGE in conditions && (low.toIntOrNull() !in 0..100 || high.toIntOrNull() !in (low.toIntOrNull() ?: 0)..100) -> "电量范围应在 0–100% 之间"
+                ConditionType.SOC_HYSTERESIS in conditions && (upperSoc.toIntOrNull() !in 1..100 || lowerSoc.toIntOrNull() !in 0 until (upperSoc.toIntOrNull() ?: 0)) -> "恢复电量必须小于触发电量"
+                ConditionType.TEMP_HYSTERESIS in conditions && (trigT.toDoubleOrNull()?.isFinite() != true || relT.toDoubleOrNull()?.isFinite() != true || trigT.toDouble() - relT.toDouble() < 0.5) -> "恢复壳温须比触发值低至少 0.5℃"
+                ConditionType.TIME_WINDOW in conditions && (startH.toIntOrNull() !in 0..23 || endH.toIntOrNull() !in 0..23) -> "小时应在 0–23 之间"
+                ConditionType.PROTOCOL_MATCH in conditions && protoQ.isBlank() -> "请输入协议"
+                ConditionType.FOREGROUND in conditions && app.isBlank() -> "请输入前台应用包名"
+                ConditionType.ADAPTER in conditions && (minW.toIntOrNull() !in 0..1000 || (adapter == "不限" && minW.toIntOrNull() == 0)) -> "请选择类型或指定正功率"
+                ConditionType.TEMP_RISE in conditions && rise.toDoubleOrNull()?.let { it.isFinite() && it > 0 } != true -> "请输入正的升温速率"
+                ConditionType.POWER_CHANGE in conditions && change.toDoubleOrNull()?.let { it.isFinite() && it > 0 } != true -> "请输入正的变化幅度"
+                ActionType.WRITE_NODE in actions && (nodeK.isBlank() || nodeA.isBlank() || nodeR.isBlank()) -> "请填写节点、触发值与恢复值"
+                ActionType.FORCE_GROUP in actions && (grp.isBlank() || grpVal.toIntOrNull() == null) -> "请填写投票组和整数目标值"
+                ActionType.COOL_DOWN in actions && cdLvl.toIntOrNull() !in 0..27 -> "档位须为 0–27"
+                ActionType.SLOW_CHARGE in actions && (slowP.toIntOrNull() !in 1..100 || slowW.toIntOrNull() !in 1..100) -> "慢充功率及比例须为 1–100"
+                else -> null
             }
-
+            if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
             Button(
+                enabled = error == null,
                 onClick = {
                     val trig = trigT.toDoubleOrNull() ?: 40.0
                     val rel = (relT.toDoubleOrNull() ?: (trig - 2.0)).coerceAtMost(trig - 0.5)
@@ -391,7 +482,12 @@ private fun RuleEditorSheet(
                     onSave(
                         initial.copy(
                             name = name.trim().ifBlank { "未命名规则" },
-                            conditionType = cond,
+                            conditionType = conditions.first(), moreConditions = conditions.drop(1),
+                            anyCondition = any, priority = priority.toInt(), enterSeconds = entry.toInt(), leaveSeconds = leave.toInt(),
+                            rangeLow = low.toIntOrNull() ?: 20, rangeHigh = high.toIntOrNull() ?: 80, foreground = app.trim(),
+                            adapterKind = adapter, minAdapterW = minW.toIntOrNull() ?: 0,
+                            risePerMinute = rise.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 1.0,
+                            powerChangeW = change.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 8.0, falling = falling,
                             upperSoc = hi,
                             lowerSoc = lo,
                             triggerTempC = trig,
@@ -400,7 +496,7 @@ private fun RuleEditorSheet(
                             endHour = (endH.toIntOrNull() ?: 7).coerceIn(0, 23),
                             requireScreenOn = screenOn,
                             protocolQuery = protoQ.trim(),
-                            actionType = act,
+                            actionType = actions.first(), moreActions = actions.drop(1),
                             slowWatts = (slowW.toIntOrNull() ?: 25).coerceIn(1, 100),
                             slowPct = (slowP.toIntOrNull() ?: 100).coerceIn(1, 100),
                             targetGroup = grp.trim(),

@@ -12,6 +12,11 @@ enum class ConditionType(val label: String) {
     TIME_WINDOW("定时时间段"),
     SCREEN_STATE("屏幕状态"),
     PROTOCOL_MATCH("充电协议匹配"),
+    SOC_RANGE("电量范围"),
+    FOREGROUND("前台应用"),
+    ADAPTER("适配器类型"),
+    TEMP_RISE("壳温上升速率"),
+    POWER_CHANGE("净功率变化"),
 }
 
 enum class ActionType(val label: String) {
@@ -22,6 +27,8 @@ enum class ActionType(val label: String) {
     BYPASS_CHARGE("旁路供电"),
     COOL_DOWN("设温控 CoolDown 档"),
     WRITE_NODE("写入指定节点"),
+    RECORD("记录会话"),
+    OVERLAY("显示悬浮功率"),
 }
 
 data class RuleItem(
@@ -48,17 +55,39 @@ data class RuleItem(
     val nodeKey: String = "",
     val nodeActiveVal: String = "1",
     val nodeRestoreVal: String = "0",
+    val moreConditions: List<ConditionType> = emptyList(),
+    val moreActions: List<ActionType> = emptyList(),
+    val anyCondition: Boolean = false,
+    val priority: Int = 0,
+    val enterSeconds: Int = 0,
+    val leaveSeconds: Int = 0,
+    val rangeLow: Int = 20,
+    val rangeHigh: Int = 80,
+    val foreground: String = "",
+    val adapterKind: String = "原厂",
+    val minAdapterW: Int = 0,
+    val risePerMinute: Double = 1.0,
+    val powerChangeW: Double = 8.0,
+    val falling: Boolean = true,
 ) {
+    val conditions get() = (listOf(conditionType) + moreConditions).distinct()
+    val actions get() = (listOf(actionType) + moreActions).distinct()
+
     fun summary(): String {
-        val cond = when (conditionType) {
+        val cond = conditions.joinToString(if (anyCondition) " 或 " else " 且 ") { when (it) {
             ConditionType.PLUG_IN -> "插线瞬间"
             ConditionType.SOC_HYSTERESIS -> "电量 ≥$upperSoc% 触发，≤$lowerSoc% 恢复"
             ConditionType.TEMP_HYSTERESIS -> "壳温 ≥${"%.1f".format(triggerTempC)}℃ 触发，≤${"%.1f".format(releaseTempC)}℃ 恢复"
             ConditionType.TIME_WINDOW -> "${"%02d".format(startHour)}:00 – ${"%02d".format(endHour)}:00"
             ConditionType.SCREEN_STATE -> if (requireScreenOn) "充电且亮屏时" else "充电且息屏时"
             ConditionType.PROTOCOL_MATCH -> "协议包含 $protocolQuery"
-        }
-        val act = when (actionType) {
+            ConditionType.SOC_RANGE -> "$rangeLow–$rangeHigh%"
+            ConditionType.FOREGROUND -> "前台 $foreground"
+            ConditionType.ADAPTER -> "$adapterKind ≥ $minAdapterW W"
+            ConditionType.TEMP_RISE -> "升温 ≥ $risePerMinute ℃/分"
+            ConditionType.POWER_CHANGE -> "净功率${if (falling) "下降" else "上升"} ≥ $powerChangeW W"
+        } }
+        val act = actions.joinToString(" + ") { when (it) {
             ActionType.RELEASE_ALL -> "释放全部强制"
             ActionType.MMI_PAUSE -> "暂停充电 (MMI=0)"
             ActionType.SLOW_CHARGE -> "慢充 ${slowWatts}W (${slowPct}%)"
@@ -66,8 +95,11 @@ data class RuleItem(
             ActionType.BYPASS_CHARGE -> "启用旁路供电"
             ActionType.COOL_DOWN -> "CoolDown → $coolDownLevel 档"
             ActionType.WRITE_NODE -> "${nodeKey.substringAfterLast('/')} ← $nodeActiveVal"
-        }
-        return "$cond  →  $act"
+            ActionType.RECORD -> "记录会话"
+            ActionType.OVERLAY -> "悬浮功率"
+        } }
+        val delays = if (enterSeconds + leaveSeconds > 0) " · 持续 ${enterSeconds}s / 延迟恢复 ${leaveSeconds}s" else ""
+        return "优先级 $priority · $cond  →  $act$delays"
     }
 
     fun toJson(): JSONObject = jsonObj(
@@ -92,6 +124,13 @@ data class RuleItem(
         "nodeKey" to nodeKey,
         "nodeActiveVal" to nodeActiveVal,
         "nodeRestoreVal" to nodeRestoreVal,
+        "moreConditions" to JSONArray(moreConditions.map { it.name }),
+        "moreActions" to JSONArray(moreActions.map { it.name }),
+        "anyCondition" to anyCondition, "priority" to priority,
+        "enterSeconds" to enterSeconds, "leaveSeconds" to leaveSeconds,
+        "rangeLow" to rangeLow, "rangeHigh" to rangeHigh, "foreground" to foreground,
+        "adapterKind" to adapterKind, "minAdapterW" to minAdapterW,
+        "rise" to risePerMinute, "deltaW" to powerChangeW, "falling" to falling,
     )
 
     companion object {
@@ -119,6 +158,18 @@ data class RuleItem(
             nodeKey = o.optString("nodeKey", ""),
             nodeActiveVal = o.optString("nodeActiveVal", "1"),
             nodeRestoreVal = o.optString("nodeRestoreVal", "0"),
+            moreConditions = o.optJSONArray("moreConditions")?.let { a ->
+                List(a.length()) { ConditionType.valueOf(a.getString(it)) }
+            }.orEmpty(),
+            moreActions = o.optJSONArray("moreActions")?.let { a ->
+                List(a.length()) { ActionType.valueOf(a.getString(it)) }
+            }.orEmpty(),
+            anyCondition = o.optBoolean("anyCondition"), priority = o.optInt("priority"),
+            enterSeconds = o.optInt("enterSeconds"), leaveSeconds = o.optInt("leaveSeconds"),
+            rangeLow = o.optInt("rangeLow",20), rangeHigh = o.optInt("rangeHigh",80),
+            foreground = o.optString("foreground"), adapterKind = o.optString("adapterKind","原厂"),
+            minAdapterW = o.optInt("minAdapterW"), risePerMinute = o.optDouble("rise",1.0),
+            powerChangeW = o.optDouble("deltaW",8.0), falling = o.optBoolean("falling",true),
         )
 
         fun defaultPresets(): List<RuleItem> = listOf(
@@ -188,6 +239,7 @@ data class RuleLease(
     val targetKey: String,
     val initialValue: String,
     val activeValue: String,
+    val plcInitial: String? = null,
 ) {
     fun toJson(): JSONObject = jsonObj(
         "ruleId" to ruleId,
@@ -195,6 +247,7 @@ data class RuleLease(
         "targetKey" to targetKey,
         "initialValue" to initialValue,
         "activeValue" to activeValue,
+        "plcInitial" to plcInitial,
     )
 
     companion object {
@@ -205,6 +258,7 @@ data class RuleLease(
             targetKey = o.optString("targetKey"),
             initialValue = o.optString("initialValue"),
             activeValue = o.optString("activeValue"),
+            plcInitial = o.optString("plcInitial").ifBlank { null },
         )
     }
 }

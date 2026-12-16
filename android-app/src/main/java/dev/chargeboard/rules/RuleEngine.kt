@@ -2,6 +2,8 @@ package dev.chargeboard.rules
 
 import dev.chargeboard.gateway.CHG_BASE
 import dev.chargeboard.gateway.TelemetrySnapshot
+import dev.chargeboard.gateway.adapterKind
+import dev.chargeboard.gateway.enabledClients
 import org.json.JSONObject
 
 data class RuleCommand(
@@ -13,7 +15,30 @@ data class EvalResult(
     val commands: List<RuleCommand>,
     val nextLeases: Map<String, RuleLease>,
     val activeRuleIds: Set<String>,
+    val runtime: Map<String, RuleMemory> = emptyMap(),
+    val conflicts: List<String> = emptyList(),
+    val recording: Boolean = false,
+    val overlay: Boolean = false,
 )
+
+data class RuleSignals(
+    val nowMs: Long = 0,
+    val foreground: String? = null,
+    val risePerMinute: Double? = null,
+    val netChangeW: Double? = null,
+)
+
+data class RuleMemory(
+    val matched: Set<ConditionType> = emptySet(),
+    val active: Boolean = false,
+    val pendingSince: Long? = null,
+)
+
+internal fun RuleLease.resource() = when (actionType) {
+    ActionType.FORCE_GROUP -> "force:$targetKey"
+    ActionType.BYPASS_CHARGE -> "setting:bypass_charge_state"
+    else -> targetKey.replaceFirst("setting:system:", "setting:")
+}
 
 /**
  * Pure, deterministic rule evaluator with hysteresis and ownership-tracked leases.
@@ -35,65 +60,103 @@ object RuleEngine {
         plugEdge: Boolean,
         screenOn: Boolean,
         hourOfDay: Int,
+        signals: RuleSignals = RuleSignals(),
+        runtime: Map<String, RuleMemory> = emptyMap(),
     ): EvalResult {
         val commands = mutableListOf<RuleCommand>()
-        val leases = existingLeases.toMutableMap()
         val activeIds = mutableSetOf<String>()
-
-        // 1. Release leases whose rules were removed or disabled, or when automation/charging stopped.
-        val ruleMap = rules.associateBy { it.id }
-        for ((ruleId, lease) in existingLeases) {
-            val rule = ruleMap[ruleId]
-            if (rule == null || !rule.enabled || !automationEnabled || !plugged) {
-                buildReleaseCommand(lease)?.let { commands += it }
-                leases.remove(ruleId)
+        val states = linkedMapOf<String, RuleMemory>()
+        val conflicts = mutableListOf<String>()
+        val previous = existingLeases.values.distinctBy { it.resource() }.associateBy { it.resource() }
+        val selected = linkedMapOf<String, Pair<RuleCommand,RuleLease>>()
+        val eligible = if (automationEnabled && plugged) rules.filter { it.enabled }.sortedByDescending { it.priority }
+            else emptyList()
+        var record = false
+        var overlay = false
+        var releaseAll = false
+        for (rule in eligible) {
+            val leased = existingLeases.values.any { it.ruleId == rule.id }
+            val old = runtime[rule.id] ?: RuleMemory(if (leased) rule.conditions.toSet() else emptySet(), leased)
+            val matched = rule.conditions.filterTo(mutableSetOf()) { condition ->
+                matchCondition(rule, condition, snapshot, condition in old.matched, screenOn, hourOfDay, plugEdge, signals)
             }
-        }
+            val desired = if (rule.anyCondition) matched.isNotEmpty() else matched.size == rule.conditions.size
+            val since = if (desired == old.active) null else old.pendingSince ?: signals.nowMs
+            val hold = if (desired) rule.enterSeconds else rule.leaveSeconds
+            val active = if (since != null && signals.nowMs - since < hold * 1000L) old.active else desired
+            states[rule.id] = RuleMemory(matched, active, since?.takeIf { active != desired })
+            if (!active) continue
 
-        if (!automationEnabled || !plugged) {
-            return EvalResult(commands, leases, activeIds)
-        }
-
-        // 2. Evaluate enabled rules in priority order.
-        for (rule in rules) {
-            if (!rule.enabled) continue
-
-            // Edge-triggered one-shot rule (e.g., plug-in release all forces).
-            if (rule.conditionType == ConditionType.PLUG_IN) {
-                if (plugEdge && rule.actionType == ActionType.RELEASE_ALL) {
-                    commands += RuleCommand("release_all", JSONObject().put("track", false).put("forceWrite", true))
-                    activeIds += rule.id
+            for (action in rule.actions) {
+                when (action) {
+                    ActionType.RECORD -> record = true
+                    ActionType.OVERLAY -> overlay = true
+                    ActionType.RELEASE_ALL -> {
+                        if (!old.active && !releaseAll) {
+                            commands += RuleCommand("release_all", JSONObject().put("track", false).put("forceWrite", true))
+                            releaseAll = true
+                        }
+                    }
+                    else -> {
+                        val (command, lease) = buildActivateCommand(rule.copy(actionType = action), snapshot)
+                        if (command == null || lease == null) continue
+                        val resource = lease.resource()
+                        val winner = selected[resource]?.second
+                        if (winner != null) {
+                            val name = eligible.first { it.id == winner.ruleId }.name
+                            conflicts += "$resource · $name 优先于 ${rule.name}"
+                            continue
+                        }
+                        selected[resource] = command to lease
+                    }
                 }
-                continue
-            }
-
-            val currentlyLeased = leases.containsKey(rule.id)
-            val shouldBeActive = matchCondition(rule, snapshot, currentlyLeased, screenOn, hourOfDay)
-
-            if (shouldBeActive) {
                 activeIds += rule.id
-                if (!currentlyLeased) {
-                    val (cmd, newLease) = buildActivateCommand(rule, snapshot)
-                    if (cmd != null) commands += cmd
-                    if (newLease != null) leases[rule.id] = newLease
-                }
-            } else if (currentlyLeased) {
-                val lease = leases.remove(rule.id)!!
-                buildReleaseCommand(lease)?.let { commands += it }
             }
         }
 
-        return EvalResult(commands, leases, activeIds)
+        // Handoff directly between owners. Restore the original value only when the last owner leaves.
+        val leases = linkedMapOf<String, RuleLease>()
+        for ((resource, old) in previous) {
+            if (releaseAll && old.actionType == ActionType.FORCE_GROUP) continue
+            val next = selected[resource]?.second
+            if (next == null || (old.actionType == ActionType.BYPASS_CHARGE && next.actionType != old.actionType))
+                buildReleaseCommand(old)?.let { commands += it }
+        }
+        for ((resource, pair) in selected) {
+            val (command, requested) = pair
+            val old = previous[resource]
+            val reset = releaseAll && requested.actionType == ActionType.FORCE_GROUP
+            val lease = when {
+                reset -> requested.copy(initialValue = "off")
+                old == null -> requested
+                else -> requested.copy(initialValue = old.initialValue, plcInitial = old.plcInitial ?: requested.plcInitial)
+            }
+            if (reset || old?.activeValue != lease.activeValue || old.actionType != lease.actionType) commands += command
+            val key = if (lease.ruleId in leases) "${lease.ruleId}#${lease.actionType}" else lease.ruleId
+            leases[key] = lease
+        }
+        return EvalResult(commands, leases, activeIds, states, conflicts, record, overlay)
     }
 
     private fun matchCondition(
         rule: RuleItem,
+        condition: ConditionType,
         s: TelemetrySnapshot,
         wasActive: Boolean,
         screenOn: Boolean,
         hourOfDay: Int,
-    ): Boolean = when (rule.conditionType) {
-        ConditionType.PLUG_IN -> false
+        plugEdge: Boolean,
+        signals: RuleSignals,
+    ): Boolean = when (condition) {
+        ConditionType.PLUG_IN -> plugEdge
+        ConditionType.SOC_RANGE -> s.capacity?.let { it in rule.rangeLow..rule.rangeHigh } == true
+        ConditionType.FOREGROUND -> signals.foreground != null && signals.foreground in rule.foreground.split(',').map { it.trim() }
+        ConditionType.ADAPTER -> (rule.adapterKind == "不限" || s.adapterKind == rule.adapterKind) &&
+            (rule.minAdapterW == 0 || (s.adapterPower?.toLongOrNull() ?: -1) >= rule.minAdapterW * 1000L)
+        ConditionType.TEMP_RISE -> signals.risePerMinute?.let { it >= rule.risePerMinute } == true
+        ConditionType.POWER_CHANGE -> signals.netChangeW?.let {
+            (if (rule.falling) -it else it) >= rule.powerChangeW
+        } == true
         ConditionType.SOC_HYSTERESIS -> {
             val soc = s.capacity ?: return wasActive
             val upper = maxOf(rule.upperSoc, rule.lowerSoc + 1)
@@ -119,10 +182,7 @@ object RuleEngine {
 
     private fun buildActivateCommand(rule: RuleItem, s: TelemetrySnapshot): Pair<RuleCommand?, RuleLease?> =
         when (rule.actionType) {
-            ActionType.RELEASE_ALL -> RuleCommand(
-                "release_all",
-                JSONObject().put("track", false).put("forceWrite", true),
-            ) to null
+            ActionType.RELEASE_ALL, ActionType.RECORD, ActionType.OVERLAY -> null to null
 
             ActionType.MMI_PAUSE -> {
                 val initial = if (s.mmiEnable == false) "0" else "1"
@@ -136,7 +196,7 @@ object RuleEngine {
             ActionType.SLOW_CHARGE -> {
                 val key = CHG_BASE + "battery/slow_chg_en"
                 val prev = s.slowChgEn?.split(",")?.take(3)?.joinToString(",")
-                val restore = if (prev.isNullOrBlank() || prev == "0,0,0") "100,25,0" else prev
+                val restore = prev?.takeIf { it.isNotBlank() } ?: "100,25,0"
                 val active = "${rule.slowPct.coerceIn(1, 100)},${rule.slowWatts.coerceIn(1, 100)},1"
                 RuleCommand(
                     "write_raw",
@@ -162,7 +222,8 @@ object RuleEngine {
                 RuleCommand(
                     "batch",
                     JSONObject().put("ops", ops).put("track", false).put("forceWrite", true),
-                ) to RuleLease(rule.id, rule.actionType, "bypass", initial, "1")
+                ) to RuleLease(rule.id, rule.actionType, "bypass", initial, "1",
+                    if (s.groups["PLC_FORCE_BUCK"]?.enabledClients()?.containsKey("USER_VOTER") == true) "1" else "0")
             }
 
             ActionType.COOL_DOWN -> {
@@ -184,8 +245,8 @@ object RuleEngine {
             }
         }
 
-    private fun buildReleaseCommand(lease: RuleLease): RuleCommand? = when (lease.actionType) {
-        ActionType.RELEASE_ALL -> null
+    internal fun buildReleaseCommand(lease: RuleLease): RuleCommand? = when (lease.actionType) {
+        ActionType.RELEASE_ALL, ActionType.RECORD, ActionType.OVERLAY -> null
         ActionType.MMI_PAUSE, ActionType.SLOW_CHARGE, ActionType.COOL_DOWN, ActionType.WRITE_NODE ->
             RuleCommand(
                 "write_raw",
@@ -211,7 +272,7 @@ object RuleEngine {
             val v = if (lease.initialValue == "1") "1" else "0"
             val ops = org.json.JSONArray()
                 .put(JSONObject().put("op", "write_raw").put("key", "setting:bypass_charge_state").put("value", v).put("track", false).put("forceWrite", true))
-                .put(JSONObject().put("op", "vote").put("group", "PLC_FORCE_BUCK").put("value", v).put("track", false).put("forceWrite", true))
+                .put(JSONObject().put("op", "vote").put("group", "PLC_FORCE_BUCK").put("value", lease.plcInitial ?: v).put("track", false).put("forceWrite", true))
             RuleCommand("batch", JSONObject().put("ops", ops).put("track", false).put("forceWrite", true))
         }
     }
