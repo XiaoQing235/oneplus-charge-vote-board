@@ -204,7 +204,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
 
         // 3. Power Path & CoolDown
         if (page == BoardPage.Supply) item {
-            val bypassOn = snap.settings["bypass_charge_state"] == "1"
+            val bypassOn = snap.settings["bypass_charge_state"]?.let { it == "1" }
             val plcVal = snap.groups["PLC_FORCE_BUCK"]?.effectiveValue
             TonalCard(
                 title = "供电路径与温控档",
@@ -212,7 +212,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 icon = Icons.Rounded.ElectricalServices,
             ) {
                 ToggleRow(
-                    title = "旁路供电 (Bypass + PLC Buck)",
+                    title = "旁路供电",
                     subtitle = "联动系统旁路设置与 USER_VOTER Buck 锁",
                     checked = bypassOn,
                     onCheckedChange = { enable ->
@@ -230,7 +230,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 ToggleRow(
                     title = "允许电池充电 (MMI)",
                     subtitle = "关闭后将断开电池充入电流（仅保持供电）",
-                    checked = snap.mmiEnable != false,
+                    checked = snap.mmiEnable,
                     onCheckedChange = { enable ->
                         vm.sendBatch(
                             if (enable) "恢复电池充电" else "暂停电池充电 (MMI)",
@@ -242,7 +242,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 ToggleRow(
                     title = "USB OTG 反向供电",
                     subtitle = "控制 /sys/class/oplus_chg/usb/otg_switch",
-                    checked = snap.otgSwitch == true,
+                    checked = snap.otgSwitch,
                     onCheckedChange = { enable ->
                         vm.sendBatch(
                             if (enable) "开启 OTG" else "关闭 OTG",
@@ -253,7 +253,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 CompactSliderControl(
-                    label = "即时 CoolDown 温控档（当前 ${snap.coolDown ?: "—"}）",
+                    label = "温控档位 · 当前 ${snap.coolDown ?: "—"}",
                     value = coolDownLevel,
                     range = 0..27,
                     step = 1,
@@ -283,6 +283,11 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                 subtitle = "点击卡片切换「允许 / 已禁用」状态",
                 icon = Icons.Rounded.Tune,
             ) {
+                if (snap.timestampMs == 0L) {
+                    Text("等待读取设备的投票状态。", style = MaterialTheme.typography.bodyMedium)
+                    BoardButton(onClick = vm::connectAndRefresh) { Text("重新连接") }
+                    return@TonalCard
+                }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val columns = if (maxWidth < 300.dp * LocalDensity.current.fontScale) 1 else 2
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -318,7 +323,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                                 Text(
-                                                    text = if (disabled) "已禁用" else "已允许",
+                                                    text = if (disabled) "已禁用" else "未强制禁用",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (disabled) semantic.danger else semantic.ok,
@@ -341,7 +346,7 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
         if (page == BoardPage.Force) item {
             val gInfo = snap.groups[selectedGroup]
             TonalCard(
-                title = "整组电流与浮充电压强控",
+                title = "投票组强控",
                 subtitle = "${groupMeta.label} · 参考 ${groupMeta.min}..${groupMeta.max} ${groupMeta.unit}（${groupMeta.note}）",
                 icon = Icons.Rounded.Speed,
                 trailing = {
@@ -462,9 +467,16 @@ internal fun ControlScreen(vm: BoardViewModel, page: BoardPage) {
 internal fun ToggleRow(
     title: String,
     subtitle: String,
-    checked: Boolean,
+    checked: Boolean?,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    if (checked == null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Text("未读取", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
     SwitchPreference(
         checked = checked, onCheckedChange = onCheckedChange,
         title = title, summary = subtitle, insideMargin = PaddingValues(vertical = 8.dp),

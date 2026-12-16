@@ -194,23 +194,25 @@ fun CompactSliderControl(
     label: String,
     value: Int,
     range: IntRange,
+    modifier: Modifier = Modifier,
     step: Int = 1,
     unit: String = "",
     onValueChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val safeVal = value.coerceIn(range.first, range.last)
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+        androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(
                     onClick = { onValueChange((safeVal - step).coerceIn(range.first, range.last)) },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
+                    enabled = safeVal > range.first,
                 ) {
                     Icon(Icons.Rounded.Remove, contentDescription = "减小", modifier = Modifier.size(16.dp))
                 }
@@ -222,7 +224,8 @@ fun CompactSliderControl(
                 )
                 IconButton(
                     onClick = { onValueChange((safeVal + step).coerceIn(range.first, range.last)) },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
+                    enabled = safeVal < range.last,
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "增大", modifier = Modifier.size(16.dp))
                 }

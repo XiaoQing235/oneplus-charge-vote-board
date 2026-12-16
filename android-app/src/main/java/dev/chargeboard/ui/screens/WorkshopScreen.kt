@@ -103,7 +103,7 @@ internal fun AutomationSegment(
     ) {
         item {
             TonalCard(
-                title = "充电规则引擎与悬浮胶囊",
+                title = "规则与悬浮窗",
                 subtitle = status,
                 icon = Icons.Rounded.AutoAwesome,
                 trailing = {
@@ -114,43 +114,13 @@ internal fun AutomationSegment(
                     )
                 },
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("启用前台规则守护服务", style = MaterialTheme.typography.titleSmall)
-                        Text("插电时低耗电按规则自动调控，拔线自动待机并释放租约", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = autoOn,
-                        onCheckedChange = { enable ->
-                            if (enable) onRequestNotificationPerm()
-                            vm.setAutomationEnabled(enable)
-                        },
-                    )
+                ToggleRow("自动化守护", "插线时执行规则，拔线后恢复受控项。", autoOn) { enable ->
+                    if (enable) onRequestNotificationPerm()
+                    vm.setAutomationEnabled(enable)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("充电悬浮功率胶囊（可拖动）", style = MaterialTheme.typography.titleSmall)
-                        Text("实时浮窗显示 净功率 · 壳温 · 当前协议", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = overlayOn,
-                        onCheckedChange = { enable ->
-                            if (enable && !onRequestOverlayPerm()) {
-                                vm.emitMessage("请先授予悬浮窗权限后再开启")
-                            } else {
-                                vm.setOverlayEnabled(enable)
-                            }
-                        },
-                    )
+                ToggleRow("悬浮功率胶囊", "守护运行时显示净功率、壳温与协议，可拖动。", overlayOn) { enable ->
+                    if (enable && !onRequestOverlayPerm()) vm.emitMessage("请先授予悬浮窗权限后再开启")
+                    else vm.setOverlayEnabled(enable)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BoardButton(
