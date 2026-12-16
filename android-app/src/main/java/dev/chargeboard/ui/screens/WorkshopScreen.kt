@@ -624,6 +624,8 @@ internal fun HardwareBrowserSegment(
     var dirFilter by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf<List<DirEntry>>(emptyList()) }
     var loadingDir by remember { mutableStateOf(false) }
+    var directoryError by remember { mutableStateOf(false) }
+    var request by remember { mutableIntStateOf(0) }
 
     var votableQuery by remember { mutableStateOf("") }
     var activeVotable by remember { mutableStateOf<VotableInfo?>(null) }
@@ -635,9 +637,12 @@ internal fun HardwareBrowserSegment(
     fun openDir(path: String, filter: String = "") {
         currentDir = path
         loadingDir = true
-        vm.listDir(path, filter) { list ->
-            entries = list
+        val thisRequest = ++request
+        vm.listDir(path, filter) { result ->
+            if (thisRequest != request) return@listDir
+            entries = result.getOrDefault(emptyList())
             loadingDir = false
+            directoryError = result.isFailure
         }
     }
 
@@ -784,10 +789,14 @@ internal fun HardwareBrowserSegment(
 
                 if (loadingDir) {
                     Text("读取目录中…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (directoryError) {
+                    Text("读取失败，请检查节点路径和 Root 授权。", style = MaterialTheme.typography.bodyMedium)
+                    BoardButton(onClick = { openDir(currentDir, dirFilter) }) { Text("重试") }
                 } else {
                     val shown = entries.filter {
                         dirFilter.isBlank() || it.name.contains(dirFilter, true) || (it.value?.contains(dirFilter, true) == true)
                     }
+                    if (shown.isEmpty()) Text("没有匹配的目录项", style = MaterialTheme.typography.bodyMedium)
                     LazyColumn(
                         modifier = Modifier.heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),

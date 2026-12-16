@@ -51,6 +51,7 @@ import dev.chargeboard.ui.theme.LocalSemanticColors
 @Composable
 internal fun HealthScreen(vm: BoardViewModel, page: BoardPage) {
     val metrics by vm.healthMetrics.collectAsState()
+    val healthStatus by vm.healthStatus.collectAsState()
     val semantic = LocalSemanticColors.current
 
     LaunchedEffect(page) {
@@ -116,9 +117,11 @@ internal fun HealthScreen(vm: BoardViewModel, page: BoardPage) {
                     }
                 },
             ) {
-                if (metrics.isEmpty()) {
-                    Text("正在读取电量计健康数据…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
+                if (healthStatus.isNotBlank()) {
+                    Text(if (healthStatus == "读取中") "正在读取电量计健康数据…" else healthStatus,
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (metrics.isNotEmpty()) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val columns = if (maxWidth >= 370.dp * LocalDensity.current.fontScale) 2 else 1
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

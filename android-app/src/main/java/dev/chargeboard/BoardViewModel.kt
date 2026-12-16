@@ -696,9 +696,9 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Hardware Browser & Diagnostics ----
-    fun listDir(key: String, filter: String = "", onDone: (List<DirEntry>) -> Unit) {
+    fun listDir(key: String, filter: String = "", onDone: (Result<List<DirEntry>>) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
+            val result = runCatching {
                 val arr = gateway.call("list_dir", jsonObj("key" to key, "filter" to filter)) as JSONArray
                 arr.objects().map { o ->
                     val full = o.optString("key")
@@ -715,8 +715,8 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
                         write = o.optBoolean("write", false),
                     )
                 }.sortedWith(compareBy({ !it.directory }, { it.name.lowercase() }))
-            }.onSuccess { list -> withContext(Dispatchers.Main) { onDone(list) } }
-                .onFailure { emitMessage("浏览失败: ${it.message}") }
+            }
+            withContext(Dispatchers.Main) { onDone(result) }
         }
     }
 
@@ -1017,7 +1017,12 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     private val _gauge = MutableStateFlow<Map<String,String>>(emptyMap())
     val gauge = _gauge.asStateFlow()
 
+    private val _healthStatus = MutableStateFlow("")
+    val healthStatus = _healthStatus.asStateFlow()
+
     fun loadHealth() {
+        if (_healthStatus.value == "读取中") return
+        _healthStatus.value = "读取中"
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 _healthDays.value = healthHistory.load()
@@ -1027,8 +1032,12 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
                 healthHistory.save(raw)
                 _healthDays.value = healthHistory.load()
                 HardwareRepo.parseHealth(raw, _capabilities.value.model)
-            }.onSuccess { _healthMetrics.value = it }
-                .onFailure { emitMessage("读取电池健康失败: ${it.message}") }
+            }.onSuccess {
+                _healthMetrics.value = it
+                _healthStatus.value = if (it.isEmpty()) "设备未提供电池健康数据" else ""
+            }.onFailure {
+                _healthStatus.value = "电量计读取失败，请检查网关连接和 Root 授权后刷新。"
+            }
         }
     }
 
