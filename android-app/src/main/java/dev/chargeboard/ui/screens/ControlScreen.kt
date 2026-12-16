@@ -461,7 +461,7 @@ fun ControlScreen(vm: BoardViewModel) {
 }
 
 @Composable
-private fun ToggleRow(
+internal fun ToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,

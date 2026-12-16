@@ -67,6 +67,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import dev.chargeboard.system.ChargeTile
+import dev.chargeboard.ui.screens.QuickModesSheet
 import dev.chargeboard.ui.components.ConfirmWriteDialog
 import dev.chargeboard.ui.screens.ControlScreen
 import dev.chargeboard.ui.screens.DashboardScreen
@@ -81,6 +83,16 @@ import java.io.ByteArrayOutputStream
 class BoardActivity : ComponentActivity() {
 
     private val vm: BoardViewModel by viewModels()
+
+    private var quickOpenedAt by mutableStateOf<Long?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ChargeTile.OPEN_MODES) {
+            quickOpenedAt = System.currentTimeMillis()
+            vm.sampleNow(forceFull = true)
+        }
+    }
 
     private var pendingExportPayload: String = ""
     private var pendingResourceKey: String? = null
@@ -138,11 +150,13 @@ class BoardActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.action == ChargeTile.OPEN_MODES) quickOpenedAt = System.currentTimeMillis()
         enableEdgeToEdge()
         setContent {
             val themeMode by vm.themeMode.collectAsState()
             val dynamicColor by vm.dynamicColor.collectAsState()
             ChargeBoardTheme(mode = themeMode, dynamicColor = dynamicColor) {
+                quickOpenedAt?.let { opened -> QuickModesSheet(vm, opened) { quickOpenedAt = null } }
                 ChargeBoardApp(
                     vm = vm,
                     onExport = { content, filename ->

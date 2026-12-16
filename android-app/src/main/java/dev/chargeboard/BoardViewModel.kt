@@ -2,6 +2,7 @@ package dev.chargeboard
 
 import android.app.Application
 import dev.chargeboard.system.ChargeWidget
+import dev.chargeboard.system.ChargeTile
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
@@ -332,6 +333,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         result.onSuccess { snap ->
             _connected.value = true
             _snapshot.value = snap
+            ChargeTile.samples.value = snap
             ChargeWidget.update(getApplication(), snap)
             _link.value = monitor.poll(gateway, snap)
             val sample = PowerSample(snap.timestampMs, snap.netWatts, snap.usbWatts, snap.shellTempC, snap.capacity)
