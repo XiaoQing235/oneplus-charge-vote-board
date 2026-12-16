@@ -1,10 +1,11 @@
 package dev.chargeboard.system
 
-import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.core.service.quicksettings.PendingIntentActivityWrapper
+import androidx.core.service.quicksettings.TileServiceCompat
 import dev.chargeboard.BoardActivity
 import dev.chargeboard.gateway.CHG_BASE
 import dev.chargeboard.gateway.HardwareRepo
@@ -77,15 +78,14 @@ class ChargeTile : TileService() {
         super.onStopListening()
     }
 
-    @Suppress("DEPRECATION")
     override fun onClick() {
         super.onClick()
         val open = Runnable {
             val intent = Intent(this, BoardActivity::class.java).setAction(OPEN_MODES)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (Build.VERSION.SDK_INT >= 34) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 22, intent, PendingIntent.FLAG_IMMUTABLE))
-            } else startActivityAndCollapse(intent)
+            TileServiceCompat.startActivityAndCollapse(
+                this, PendingIntentActivityWrapper(this, 22, intent, 0, false),
+            )
         }
         if (isLocked) unlockAndRun(open) else open.run()
     }

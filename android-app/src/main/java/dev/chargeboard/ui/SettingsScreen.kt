@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.R
@@ -34,6 +35,7 @@ internal fun SettingsScreen(vm: BoardViewModel, onRequestNotif: () -> Unit) {
     val status by vm.statusLine.collectAsState()
     val widgetLive by vm.widgetLive.collectAsState()
     val context = LocalContext.current
+    val tileLabel = stringResource(R.string.tile_name)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -72,7 +74,7 @@ internal fun SettingsScreen(vm: BoardViewModel, onRequestNotif: () -> Unit) {
                 ArrowPreference("添加充电模式磁贴", summary = "从快捷设置切换上限、慢充或旁路", onClick = {
                     if (Build.VERSION.SDK_INT >= 33) {
                         context.getSystemService(StatusBarManager::class.java).requestAddTileService(
-                            ComponentName(context, ChargeTile::class.java), context.getString(R.string.tile_name),
+                            ComponentName(context, ChargeTile::class.java), tileLabel,
                             Icon.createWithResource(context, R.drawable.ic_stat_charge), context.mainExecutor,
                         ) { result ->
                             vm.emitMessage(when (result) {
