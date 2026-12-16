@@ -12,8 +12,10 @@ android {
         applicationId 'dev.chargeboard'
         minSdk 28
         targetSdk 34
-        versionCode 12
-        versionName '1.2.0'
+        versionCode 13
+        versionName '1.3.0'
+        // The bundled hardware gateway is built only for ARM64.
+        ndk.abiFilters.add('arm64-v8a')
     }
 
     buildFeatures {
@@ -41,6 +43,8 @@ android {
 }
 
 dependencies {
+    // AGP 9.3 lint may omit the API 37 platform classes from its analysis classpath.
+    compileOnly files(androidComponents.sdkComponents.bootClasspath)
     implementation 'io.github.suqi8.coui.kmp:coui-ui:2.1.0'
     implementation 'io.github.suqi8.coui.kmp:coui-preference:2.1.0'
     implementation 'io.github.suqi8.coui.kmp:coui-icons:2.1.0'
