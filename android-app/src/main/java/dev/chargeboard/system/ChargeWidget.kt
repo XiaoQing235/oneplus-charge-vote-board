@@ -14,7 +14,10 @@ import android.widget.RemoteViews
 import dev.chargeboard.BoardActivity
 import dev.chargeboard.R
 import dev.chargeboard.gateway.TelemetrySnapshot
+import dev.chargeboard.rules.RuleService
 import java.util.Date
+
+const val WIDGET_LIVE = "widget_live"
 
 internal data class BatteryReading(
     val plugged: Boolean,
@@ -89,12 +92,22 @@ class ChargeWidget : AppWidgetProvider() {
         update(context, force = true)
     }
 
+    override fun onDisabled(context: Context) {
+        val prefs = context.getSharedPreferences("board", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(WIDGET_LIVE, false)) return
+        prefs.edit().putBoolean(WIDGET_LIVE, false).apply()
+        if (!RuleService.monitoringEnabled(prefs)) context.stopService(Intent(context, RuleService::class.java))
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == REFRESH) update(context, force = true)
         else super.onReceive(context, intent)
     }
 
     companion object {
+        fun installed(context: Context) = AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(ComponentName(context, ChargeWidget::class.java)).isNotEmpty()
+
         private const val REFRESH = "dev.chargeboard.REFRESH_WIDGET"
         private var previous = -20_000L
         private var last: TelemetrySnapshot? = null

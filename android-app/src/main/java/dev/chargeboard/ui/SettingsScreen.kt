@@ -26,12 +26,13 @@ import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @Composable
-internal fun SettingsScreen(vm: BoardViewModel) {
+internal fun SettingsScreen(vm: BoardViewModel, onRequestNotif: () -> Unit) {
     val mode by vm.themeMode.collectAsState()
     val dynamic by vm.dynamicColor.collectAsState()
     val interval by vm.refreshSec.collectAsState()
     val direct by vm.directMode.collectAsState()
     val status by vm.statusLine.collectAsState()
+    val widgetLive by vm.widgetLive.collectAsState()
     val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -64,6 +65,10 @@ internal fun SettingsScreen(vm: BoardViewModel) {
                         !manager.requestPinAppWidget(ComponentName(context, ChargeWidget::class.java), null, null))
                         vm.emitMessage("请在桌面长按空白处，从小组件列表添加「充电速览」")
                 })
+                SwitchPreference(widgetLive, { enabled ->
+                    if (enabled && ChargeWidget.installed(context)) onRequestNotif()
+                    vm.setWidgetLive(enabled)
+                }, "小组件实时更新", summary = "插线时通过前台服务约每 15 秒更新，需 Root 授权。移除最后一个组件后自动关闭。")
                 ArrowPreference("添加充电模式磁贴", summary = "从快捷设置切换上限、慢充或旁路", onClick = {
                     if (Build.VERSION.SDK_INT >= 33) {
                         context.getSystemService(StatusBarManager::class.java).requestAddTileService(

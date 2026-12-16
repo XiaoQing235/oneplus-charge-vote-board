@@ -2,6 +2,7 @@ package dev.chargeboard
 
 import android.app.Application
 import dev.chargeboard.system.ChargeWidget
+import dev.chargeboard.system.WIDGET_LIVE
 import dev.chargeboard.system.ChargeTile
 import dev.chargeboard.system.COMPLETION_ENABLED
 import android.content.Context
@@ -300,6 +301,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         refreshRuleEvents()
         _tracing.value = prefs.getBoolean(TRACE_ENABLED, false)
         _completion.value = prefs.getBoolean(COMPLETION_ENABLED, false)
+        _widgetLive.value = prefs.getBoolean(WIDGET_LIVE, false)
         _automationEnabled.value = prefs.getBoolean("automation", false)
         _overlayEnabled.value = prefs.getBoolean("overlay", false)
         _ruleStatus.value = prefs.getString("rule_status", "守护服务未启动") ?: ""
@@ -895,6 +897,19 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _widgetLive = MutableStateFlow(prefs.getBoolean(WIDGET_LIVE, false))
+    val widgetLive = _widgetLive.asStateFlow()
+
+    fun setWidgetLive(enabled: Boolean) {
+        if (enabled && !ChargeWidget.installed(getApplication())) {
+            emitMessage("请先在桌面添加「充电速览」")
+            return
+        }
+        prefs.edit().putBoolean(WIDGET_LIVE, enabled).apply()
+        _widgetLive.value = enabled
+        syncMonitoring()
+    }
+
     private val _completion = MutableStateFlow(prefs.getBoolean(COMPLETION_ENABLED, false))
     val completion = _completion.asStateFlow()
 
@@ -941,7 +956,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun syncMonitoring() {
         val ctx = getApplication<Application>()
-        if (_tracing.value || _automationEnabled.value || _completion.value) RuleService.sendAction(ctx, RuleService.ACTION_RULES)
+        if (RuleService.monitoringEnabled(prefs)) RuleService.sendAction(ctx, RuleService.ACTION_RULES)
         else ctx.stopService(Intent(ctx, RuleService::class.java))
     }
 

@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -29,6 +30,7 @@ import android.widget.TextView
 import dev.chargeboard.BoardActivity
 import dev.chargeboard.R
 import dev.chargeboard.system.ChargeWidget
+import dev.chargeboard.system.WIDGET_LIVE
 import dev.chargeboard.system.COMPLETION_ENABLED
 import dev.chargeboard.system.CompletionNotice
 import dev.chargeboard.system.ChargeTile
@@ -118,7 +120,8 @@ class RuleService : Service() {
         startForeground(NOTIF_ID, buildNotification("充电守护运行中"))
         when (intent?.action) {
             ACTION_QUIT -> {
-                prefs.edit().putBoolean("automation", false).putBoolean(TRACE_ENABLED, false).putBoolean(COMPLETION_ENABLED, false).apply()
+                prefs.edit().putBoolean("automation", false).putBoolean(TRACE_ENABLED, false)
+                    .putBoolean(COMPLETION_ENABLED, false).putBoolean(WIDGET_LIVE, false).apply()
                 releaseAllLeasesSync()
                 stopSelf()
                 return START_NOT_STICKY
@@ -136,9 +139,7 @@ class RuleService : Service() {
         return START_STICKY
     }
 
-    private fun shouldRun(): Boolean =
-        prefs.getBoolean("automation", false) || prefs.getBoolean(TRACE_ENABLED, false) ||
-            prefs.getBoolean(COMPLETION_ENABLED, false)
+    private fun shouldRun(): Boolean = monitoringEnabled(prefs)
 
     private val stepRunnable = object : Runnable {
         override fun run() {
@@ -147,6 +148,7 @@ class RuleService : Service() {
             val battIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             completion?.observe(battIntent)
             val plugged = (battIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+            val widgetLive = prefs.getBoolean(WIDGET_LIVE, false)
             val plugEdge = previousPlug == false && plugged
             previousPlug = plugged
 
@@ -166,7 +168,7 @@ class RuleService : Service() {
                         inputs.clear()
                         runCatching { recorder.end(true) }.onFailure(TraceRecorder::reportError)
                     }
-                    val needsGateway = plugged && (autoEnabled || recording || leases.isNotEmpty())
+                    val needsGateway = plugged && (autoEnabled || recording || widgetLive || leases.isNotEmpty())
                     if (needsGateway && (plugEdge || SystemClock.elapsedRealtime() >= nextFull ||
                             (autoEnabled && lastConfig != prefs.getString("rules_v2", null)))) {
                         lastSnapshot = HardwareRepo.parseSnapshot(gateway.call("snapshot") as JSONObject)
@@ -236,10 +238,12 @@ class RuleService : Service() {
                     val ruleTag = if (activeCount > 0) " · 命中 $activeCount 条规则" else ""
 
                     val traceOn = prefs.getBoolean(TRACE_ENABLED, false) || ruleRecord
-                    val notifyOnly = completion != null && !traceOn && !prefs.getBoolean("automation", false)
+                    val notifyOnly = completion != null && !widgetLive && !traceOn && !prefs.getBoolean("automation", false)
                     val statusLine = res.exceptionOrNull()?.message ?: when {
                         notifyOnly -> if (plugged) "已连接电源 · 等待充满" else "充电完成提醒已开启"
-                        else -> "$powerText$tempPart$protoPart$ruleTag" + if (traceOn && plugged) " · 记录中" else ""
+                        else -> "$powerText$tempPart$protoPart$ruleTag" +
+                            (if (traceOn && plugged) " · 记录中" else "") +
+                            (if (widgetLive) " · 桌面更新" else "")
                     }
 
                     prefs.edit().putString("rule_status", statusLine).apply()
@@ -258,6 +262,7 @@ class RuleService : Service() {
                     } else if (plugged) mainHandler.postDelayed(this, when {
                         traceOn -> recorder.delayMs()
                         notifyOnly -> 60_000L
+                        widgetLive && !prefs.getBoolean("automation", false) -> 15_000L
                         else -> 10_000L
                     })
                 }
@@ -452,6 +457,10 @@ class RuleService : Service() {
         const val NOTIF_ID = 9
         const val ACTION_RULES = "rules"
         const val ACTION_QUIT = "quit"
+
+        fun monitoringEnabled(prefs: SharedPreferences) =
+            prefs.getBoolean("automation", false) || prefs.getBoolean(TRACE_ENABLED, false) ||
+                prefs.getBoolean(COMPLETION_ENABLED, false) || prefs.getBoolean(WIDGET_LIVE, false)
 
         fun sendAction(context: Context, action: String) {
             context.startForegroundService(Intent(context, RuleService::class.java).setAction(action))

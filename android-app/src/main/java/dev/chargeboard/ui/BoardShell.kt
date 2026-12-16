@@ -140,7 +140,7 @@ internal fun BoardShell(
                             Pins -> PinsAndMacrosSegment(vm)
                             Nodes, Logs, Groups -> HardwareBrowserSegment(vm, destination, onExport)
                             Replay, Vendor, Battery, Trends, Curves -> HealthScreen(vm, destination)
-                            Settings -> SettingsScreen(vm)
+                            Settings -> SettingsScreen(vm, onRequestNotif)
                             Search -> SearchScreen(query, { query = it }, ::open)
                         }
                     }
