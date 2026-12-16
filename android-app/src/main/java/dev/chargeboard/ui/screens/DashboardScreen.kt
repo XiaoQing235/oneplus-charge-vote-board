@@ -1,14 +1,7 @@
 package dev.chargeboard.ui.screens
 
-import dev.chargeboard.ui.BoardPage
-import dev.chargeboard.ui.components.ActionTone
-import dev.chargeboard.ui.components.BoardButton
-import io.github.suqi8.coui.kmp.basic.Switch
-
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,24 +10,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,106 +38,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.gateway.HardwareRepo
 import dev.chargeboard.gateway.PinnedControl
-import dev.chargeboard.gateway.VotableInfo
-import dev.chargeboard.gateway.jsonObj
-import dev.chargeboard.ui.components.CompactSliderControl
 import dev.chargeboard.gateway.TelemetrySnapshot
+import dev.chargeboard.gateway.VotableInfo
 import dev.chargeboard.gateway.currentGroup
+import dev.chargeboard.gateway.jsonObj
+import dev.chargeboard.ui.BoardPage
+import dev.chargeboard.ui.components.ActionTone
+import dev.chargeboard.ui.components.BoardButton
+import dev.chargeboard.ui.components.CompactSliderControl
 import dev.chargeboard.ui.components.PowerTrendChart
-import dev.chargeboard.ui.components.StatusPill
 import dev.chargeboard.ui.components.TonalCard
 import dev.chargeboard.ui.components.VotableDetailSheet
-import dev.chargeboard.ui.components.fmtW
 import dev.chargeboard.ui.theme.LocalSemanticColors
+import io.github.suqi8.coui.kmp.basic.Switch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChargingOverview(snap: TelemetrySnapshot) {
+private fun ElectricalDetails(snap: TelemetrySnapshot) {
     val colors = MaterialTheme.colorScheme
-    val semantic = LocalSemanticColors.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val status = when (snap.batteryStatus?.lowercase()) {
-        "charging" -> "充电中"
-        "discharging" -> "放电中"
-        "not charging" -> "未充电"
-        "full" -> "已充满"
-        "unknown", null -> "状态未知"
-        else -> snap.batteryStatus.orEmpty()
-    }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     TonalCard {
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Bolt, null, tint = colors.primary)
-                Text(status, style = MaterialTheme.typography.titleMedium)
-            }
-            StatusPill(
-                text = snap.activeProtocolLabel,
-                containerColor = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-                dotColor = if (snap.usbOnline) semantic.ok else null,
-            )
-        }
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column {
-                Text("电池净功率", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                Text(fmtW(snap.netWatts), style = MaterialTheme.typography.displaySmall, color = colors.primary)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("剩余电量", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                Text(snap.capacity?.let { "$it%" } ?: "—", style = MaterialTheme.typography.headlineMedium)
-            }
-        }
-        snap.capacity?.let { soc ->
-            LinearProgressIndicator(
-                progress = { (soc / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(6.dp),
-                strokeCap = StrokeCap.Round,
-            )
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val count = when {
-                maxWidth >= 336.dp * LocalDensity.current.fontScale -> 4
-                maxWidth >= 162.dp * LocalDensity.current.fontScale -> 2
-                else -> 1
-            }
-            val readings = listOf(
-                "电池" to (snap.batteryTempC?.let { "%.1f℃".format(it) } ?: "—"),
-                "机身" to (snap.shellTempC?.let { "%.1f℃".format(it) } ?: "—"),
-                "适配器" to (snap.adapterWattsLabel ?: "—"),
-                "USB 输入" to fmtW(snap.usbWatts),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                readings.chunked(count).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { (label, value) ->
-                            Column(Modifier.weight(1f)) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                val hot = label == "机身" && (snap.shellTempC ?: 0.0) >= 40
-                                Text(value, style = MaterialTheme.typography.titleSmall, color = if (hot) semantic.temp else colors.onSurface)
-                            }
-                        }
-                    }
-                }
-            }
-        }
         if (snap.usbReadingInconsistent) {
             Text("USB 电流上报为零，与电池净充入不符，输入功率暂不可用。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        HorizontalDivider(color = colors.outlineVariant)
         Row(
             Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -159,6 +77,7 @@ private fun ChargingOverview(snap: TelemetrySnapshot) {
             Reading("电池电压 / 电流", listOf(snap.batteryVolts?.let { "%.3f V".format(it) }, snap.batteryAmps?.let { "%.2f A".format(it) }).joinToString("  ·  ") { it ?: "—" })
             Reading("USB 电压 / 电流", listOf(snap.usbVolts?.let { "%.2f V".format(it) }, snap.usbAmps?.let { "%.2f A".format(it) }).joinToString("  ·  ") { it ?: "—" })
             if (snap.efficiencyPct.isFinite()) Reading("净功率 / 输入", "%.0f%%".format(snap.efficiencyPct))
+            Reading("适配器额定功率", snap.adapterWattsLabel ?: "—")
             Reading("USB 类型", snap.selectedUsbType ?: "未识别")
             Reading("协议上报码", snap.protocolType ?: "—")
             Reading("快充分类码", snap.fastChargeClass?.toString() ?: "—")
@@ -199,6 +118,7 @@ fun DashboardScreen(
     val snap by vm.snapshot.collectAsState()
     val history by vm.history.collectAsState()
     val connected by vm.connected.collectAsState()
+    val refresh by vm.refreshSec.collectAsState()
     val pins by vm.pinnedControls.collectAsState()
     val pinValues by vm.pinValues.collectAsState()
     val recordLeft by vm.recordingLeftSec.collectAsState()
@@ -213,7 +133,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottom),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (page == BoardPage.Overview) item(key = "overview") { ChargingOverview(snap) }
+        if (page == BoardPage.Overview) item(key = "overview") { LiveMeter(snap, connected, refresh == 0) }
         if (page == BoardPage.Overview) item {
             val (bannerText, bannerBg, bannerFg, actionText, onBannerAction) = when {
                 !connected -> BannerSpec(
@@ -256,7 +176,7 @@ fun DashboardScreen(
                     "立即采样",
                 ) { vm.sampleNow(true) }
                 else -> BannerSpec(
-                    "原厂仲裁 · 采样耗时 ${snap.durationMs} ms",
+                    "原厂仲裁 · ${wallTime(snap.timestampMs)} 更新 · ${snap.durationMs} ms",
                     semantic.okContainer,
                     semantic.onOkContainer,
                     null,
@@ -324,6 +244,9 @@ fun DashboardScreen(
         if (page == BoardPage.Path) item(key = "path") {
             val link by vm.link.collectAsState()
             ChargingPathCard(snap, link)
+        }
+        if (page == BoardPage.Path) item {
+            ElectricalDetails(snap)
         }
 
         if (page == BoardPage.Votes) item {
