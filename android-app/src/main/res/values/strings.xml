@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">充电投票板</string>
+    <string name="widget_name">充电速览</string>
+    <string name="widget_description">电池净功率、电量、温度、协议和预计充满时间</string>
+    <string name="widget_refresh">刷新电池数据</string>
 </resources>

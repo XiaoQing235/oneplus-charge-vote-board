@@ -28,6 +28,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import dev.chargeboard.BoardActivity
 import dev.chargeboard.R
+import dev.chargeboard.system.ChargeWidget
 import dev.chargeboard.gateway.GatewayClient
 import dev.chargeboard.gateway.HardwareRepo
 import dev.chargeboard.gateway.TelemetrySnapshot
@@ -157,6 +158,7 @@ class RuleService : Service() {
                     }
                     val snap = if (plugged) HardwareRepo.readFastTelemetry(gateway, lastSnapshot) else TelemetrySnapshot()
                     lastSnapshot = snap
+                    ChargeWidget.update(this@RuleService, snap)
                     var activeCount = 0
                     val encoded = prefs.getString("rules_v2", null)
                     if (encoded != lastConfig || !plugged) {
