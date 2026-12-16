@@ -22,10 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
@@ -51,8 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
@@ -206,13 +202,10 @@ fun DashboardScreen(
     val connected by vm.connected.collectAsState()
     val pins by vm.pinnedControls.collectAsState()
     val pinValues by vm.pinValues.collectAsState()
-    val comparing by vm.comparing.collectAsState()
-    val compareStatus by vm.compareStatus.collectAsState()
     val recordLeft by vm.recordingLeftSec.collectAsState()
     val recordedCount by vm.recordedCount.collectAsState()
 
     val semantic = LocalSemanticColors.current
-    val clipboard = LocalClipboardManager.current
     var activeVotable by remember { mutableStateOf<VotableInfo?>(null) }
 
     LazyColumn(
@@ -435,44 +428,6 @@ fun DashboardScreen(
                             )
                         }
                     }
-                }
-            }
-        }
-
-        // 6. Screen-On / Screen-Off Comparison & Timed Recording
-        item {
-            TonalCard(
-                title = "亮屏 / 息屏对照测试",
-                subtitle = "亮屏充电 20s → 手动息屏 20s → 自动汇总",
-                icon = Icons.AutoMirrored.Rounded.CompareArrows,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = compareStatus,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.triggerComparison(true) }, enabled = !comparing) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("开始对照")
-                    }
-                    if (comparing) {
-                        FilledTonalButton(onClick = { vm.triggerComparison(false) }) { Text("停止") }
-                    }
-                    OutlinedButton(onClick = {
-                        clipboard.setText(AnnotatedString(vm.getComparisonSummary()))
-                        vm.emitMessage("已复制摘要文本")
-                    }) { Text("复制摘要") }
-                    OutlinedButton(onClick = {
-                        onExportJson(vm.getComparisonJson(), "charge-compare.json")
-                    }) { Text("导出 JSON") }
                 }
             }
         }

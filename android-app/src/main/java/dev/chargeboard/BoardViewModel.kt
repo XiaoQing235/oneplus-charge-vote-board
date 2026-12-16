@@ -180,12 +180,6 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     private val _ruleStatus = MutableStateFlow(prefs.getString("rule_status", "守护服务未启动") ?: "")
     val ruleStatus = _ruleStatus.asStateFlow()
 
-    private val _comparing = MutableStateFlow(prefs.getBoolean("comparing", false))
-    val comparing = _comparing.asStateFlow()
-
-    private val _compareStatus = MutableStateFlow(prefs.getString("compare_status", "等待开始") ?: "")
-    val compareStatus = _compareStatus.asStateFlow()
-
     private val _recordingLeftSec = MutableStateFlow(0)
     val recordingLeftSec = _recordingLeftSec.asStateFlow()
 
@@ -290,8 +284,6 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         _automationEnabled.value = prefs.getBoolean("automation", false)
         _overlayEnabled.value = prefs.getBoolean("overlay", false)
         _ruleStatus.value = prefs.getString("rule_status", "守护服务未启动") ?: ""
-        _comparing.value = prefs.getBoolean("comparing", false)
-        _compareStatus.value = prefs.getString("compare_status", "等待开始") ?: ""
         _activeRuleIds.value = (prefs.getString("active_rule_ids", "") ?: "")
             .split(",").filter { it.isNotBlank() }.toSet()
     }
@@ -368,13 +360,6 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun getRecordedJson(): String = recordedFrames.toString(2)
-
-    fun getComparisonSummary(): String {
-        val raw = prefs.getString("comparison", "{}") ?: "{}"
-        return runCatching { JSONObject(raw).optString("summary", "暂无对照报告") }.getOrDefault("暂无对照报告")
-    }
-
-    fun getComparisonJson(): String = prefs.getString("comparison", "{}") ?: "{}"
 
     fun sendBatch(title: String, ops: List<JSONObject>, dangerous: Boolean = false, forceWrite: Boolean = true) {
         val warnings = ops.mapNotNull { op ->
@@ -858,7 +843,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- Automation Rules & Comparison ----
+    // ---- Automation Rules ----
     fun updateRules(next: List<RuleItem>) {
         _rules.value = next
         val encoded = RuleItem.encodeList(next)
@@ -880,8 +865,6 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         if (enabled) {
             RuleService.sendAction(ctx, RuleService.ACTION_RULES)
             emitMessage("自动化守护已启用")
-        } else if (_comparing.value) {
-            RuleService.sendAction(ctx, RuleService.ACTION_RULES)
         } else {
             ctx.stopService(Intent(ctx, RuleService::class.java))
             emitMessage("自动化守护已停止")
@@ -893,17 +876,6 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         _overlayEnabled.value = enabled
         if (_automationEnabled.value) {
             RuleService.sendAction(getApplication(), RuleService.ACTION_RULES)
-        }
-    }
-
-    fun triggerComparison(start: Boolean) {
-        val ctx = getApplication<Application>()
-        if (start) {
-            RuleService.sendAction(ctx, RuleService.ACTION_COMPARE)
-            emitMessage("已开始亮/息屏对照，请先保持亮屏 20 秒")
-        } else if (_comparing.value) {
-            RuleService.sendAction(ctx, RuleService.ACTION_CANCEL_COMPARE)
-            emitMessage("已停止对照采样")
         }
     }
 
