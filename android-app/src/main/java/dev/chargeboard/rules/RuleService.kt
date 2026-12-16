@@ -18,6 +18,9 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import dev.chargeboard.history.TRACE_ENABLED
+import dev.chargeboard.history.TraceRecorder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -41,6 +44,9 @@ class RuleService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
     private val gateway by lazy { GatewayClient(this) }
 
+    private val recorder by lazy { TraceRecorder(this) }
+    private var nextFull = 0L
+    private var pending = false
     private var busy = false
     private var previousPlug: Boolean? = null
     private var lastSnapshot = TelemetrySnapshot()
@@ -54,10 +60,22 @@ class RuleService : Service() {
 
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (!busy && !stopping) {
-                mainHandler.removeCallbacks(stepRunnable)
-                mainHandler.post(stepRunnable)
+            if (stopping) return
+            if (intent.action == Intent.ACTION_POWER_DISCONNECTED) {
+                previousPlug = false
+                worker.execute { runCatching { recorder.end(true) }.onFailure(TraceRecorder::reportError) }
+            } else if (intent.action == Intent.ACTION_POWER_CONNECTED) {
+                val connected = SystemClock.uptimeMillis()
+                worker.execute { recorder.connectedAt(connected) }
             }
+            requestUpdate()
+        }
+    }
+
+    private fun requestUpdate() {
+        if (busy) pending = true else {
+            mainHandler.removeCallbacks(stepRunnable)
+            mainHandler.post(stepRunnable)
         }
     }
 
@@ -81,7 +99,7 @@ class RuleService : Service() {
         startForeground(NOTIF_ID, buildNotification("充电守护运行中"))
         when (intent?.action) {
             ACTION_QUIT -> {
-                prefs.edit().putBoolean("automation", false).apply()
+                prefs.edit().putBoolean("automation", false).putBoolean(TRACE_ENABLED, false).apply()
                 releaseAllLeasesSync()
                 stopSelf()
                 return START_NOT_STICKY
@@ -92,13 +110,12 @@ class RuleService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        mainHandler.removeCallbacks(stepRunnable)
-        mainHandler.post(stepRunnable)
-        return if (prefs.getBoolean("automation", false)) START_STICKY else START_NOT_STICKY
+        requestUpdate()
+        return START_STICKY
     }
 
     private fun shouldRun(): Boolean =
-        prefs.getBoolean("automation", false)
+        prefs.getBoolean("automation", false) || prefs.getBoolean(TRACE_ENABLED, false)
 
     private val stepRunnable = object : Runnable {
         override fun run() {
@@ -119,11 +136,20 @@ class RuleService : Service() {
                 val res = runCatching {
                     val leases = loadLeases()
                     val autoEnabled = prefs.getBoolean("automation", false)
+                    val recording = prefs.getBoolean(TRACE_ENABLED, false)
                     val needSample = plugged || leases.isNotEmpty()
-                    val snap = if (needSample) {
-                        HardwareRepo.readFastTelemetry(gateway, lastSnapshot)
-                    } else TelemetrySnapshot()
+                    if (!recording || !plugged)
+                        runCatching { recorder.end(!plugged) }.onFailure(TraceRecorder::reportError)
+                    if (!plugged) nextFull = 0
+                    if (plugged && (plugEdge || SystemClock.elapsedRealtime() >= nextFull)) {
+                        lastSnapshot = HardwareRepo.parseSnapshot(gateway.call("snapshot") as JSONObject)
+                        nextFull = SystemClock.elapsedRealtime() + 30_000
+                    }
+                    val snap = if (needSample) HardwareRepo.readFastTelemetry(gateway, lastSnapshot) else TelemetrySnapshot()
                     lastSnapshot = snap
+                    if (recording && plugged) {
+                        runCatching { recorder.record(gateway, snap, screenOn) }.onFailure(TraceRecorder::reportError)
+                    }
 
                     var activeCount = 0
                     if (autoEnabled || leases.isNotEmpty()) {
@@ -166,8 +192,9 @@ class RuleService : Service() {
                     val protoPart = snap?.activeProtocolLabel?.takeIf { plugged && it != "未充电" }?.let { " · $it" }.orEmpty()
                     val ruleTag = if (activeCount > 0) " · 命中 $activeCount 条规则" else ""
 
+                    val traceOn = prefs.getBoolean(TRACE_ENABLED, false)
                     val statusLine = res.exceptionOrNull()?.message
-                        ?: "$powerText$tempPart$protoPart$ruleTag"
+                        ?: "$powerText$tempPart$protoPart$ruleTag" + if (traceOn && plugged) " · 记录中" else ""
 
                     prefs.edit().putString("rule_status", statusLine).apply()
                     getSystemService(NotificationManager::class.java)
@@ -179,7 +206,10 @@ class RuleService : Service() {
                     updateOverlay(if (showOverlay) "⚡ $powerText$tempPart$protoPart" else null)
 
                     if (!shouldRun()) stopSelf()
-                    else if (plugged) mainHandler.postDelayed(this, 10_000L)
+                    else if (pending) {
+                        pending = false
+                        mainHandler.post(this)
+                    } else if (plugged) mainHandler.postDelayed(this, if (traceOn) recorder.delayMs() else 10_000L)
                 }
             }
         }
@@ -332,8 +362,11 @@ class RuleService : Service() {
         if (!prefs.getBoolean("automation", false)) {
             releaseAllLeasesSync()
         }
+        worker.execute {
+            runCatching { recorder.end(false) }.onFailure(TraceRecorder::reportError)
+            gateway.close()
+        }
         worker.shutdown()
-        gateway.close()
         super.onDestroy()
     }
 

@@ -11,10 +11,12 @@ class DiagnosticsTest {
 
     @Test fun chargingOnlyAndSessionBoundaries() {
         val monitor = LinkMonitor()
-        val old = "[  9.2] OPLUS_CHG[PPS] pps_input_node: r_mohm=99"
+        val old = "[  8.2] OPLUS_CHG[PPS] pps_input_node: r_mohm=99"
         monitor.observe(snap.copy(usbOnline = false), 9000) { error("no log read offline") }
         val initial = monitor.observe(snap, 10000) { old }
         assertEquals(2, initial.events.size)
+        val edge = LinkMonitor().apply { connectedAt(12100) }
+        assertTrue(edge.observe(snap, 13000) { cable }.events.any { it.cable != null })
         val result = monitor.observe(snap.copy(timestampMs = 104000), 14000) {
             "$old\n$cable\n[13.5] OPLUS_CHG[UFCS] ufcs_input_node: r_mohm=21\n[13.6] OPLUS_CHG[UFCS] source hard reset"
         }

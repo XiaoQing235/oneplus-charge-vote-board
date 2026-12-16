@@ -316,6 +316,8 @@ fun DashboardScreen(
             }
         }
 
+        item(key = "record") { TraceControls(vm) }
+
         item(key = "path") {
             val link by vm.link.collectAsState()
             ChargingPathCard(snap, link)

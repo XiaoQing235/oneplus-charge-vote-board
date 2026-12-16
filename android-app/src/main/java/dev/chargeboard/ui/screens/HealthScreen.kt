@@ -92,6 +92,8 @@ fun HealthScreen(vm: BoardViewModel) {
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "replay") { ReplayCard(vm) }
+
         item(key = "charge-history") {
             val archive by vm.archive.collectAsState()
             val message by vm.archiveMessage.collectAsState()

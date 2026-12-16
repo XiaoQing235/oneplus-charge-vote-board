@@ -28,6 +28,7 @@ import dev.chargeboard.gateway.child
 import dev.chargeboard.gateway.jsonObj
 import dev.chargeboard.gateway.objects
 import dev.chargeboard.gateway.optStringOrNull
+import dev.chargeboard.history.*
 import dev.chargeboard.rules.RuleItem
 import dev.chargeboard.rules.RuleService
 import dev.chargeboard.thermal.ThermalParser
@@ -287,6 +288,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun syncServicePrefs() {
+        _tracing.value = prefs.getBoolean(TRACE_ENABLED, false)
         _automationEnabled.value = prefs.getBoolean("automation", false)
         _overlayEnabled.value = prefs.getBoolean("overlay", false)
         _ruleStatus.value = prefs.getString("rule_status", "守护服务未启动") ?: ""
@@ -873,7 +875,8 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
             RuleService.sendAction(ctx, RuleService.ACTION_RULES)
             emitMessage("自动化守护已启用")
         } else {
-            ctx.stopService(Intent(ctx, RuleService::class.java))
+            if (_tracing.value) RuleService.sendAction(ctx, RuleService.ACTION_RULES)
+            else ctx.stopService(Intent(ctx, RuleService::class.java))
             emitMessage("自动化守护已停止")
         }
     }
@@ -883,6 +886,51 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
         _overlayEnabled.value = enabled
         if (_automationEnabled.value) {
             RuleService.sendAction(getApplication(), RuleService.ACTION_RULES)
+        }
+    }
+
+    private val _tracing = MutableStateFlow(prefs.getBoolean(TRACE_ENABLED, false))
+    val tracing = _tracing.asStateFlow()
+    private val _traceNodes = MutableStateFlow(prefs.getStringSet(TRACE_NODES, emptySet()).orEmpty().toSortedSet().toSet())
+    val traceNodes = _traceNodes.asStateFlow()
+    private val _sessions = MutableStateFlow<List<Long>>(emptyList())
+    val sessions = _sessions.asStateFlow()
+    private val _replay = MutableStateFlow<TraceSession?>(null)
+    val replay = _replay.asStateFlow()
+    private var replayLoad: Job? = null
+
+    fun setTracing(enabled: Boolean) {
+        prefs.edit().putBoolean(TRACE_ENABLED, enabled).apply()
+        _tracing.value = enabled
+        val ctx = getApplication<Application>()
+        if (enabled || _automationEnabled.value) RuleService.sendAction(ctx, RuleService.ACTION_RULES)
+        else ctx.stopService(Intent(ctx, RuleService::class.java))
+    }
+
+    fun toggleTraceNode(key: String) {
+        if (!isTraceNode(key)) return
+        val nodes = _traceNodes.value
+        if (key !in nodes && nodes.size >= 8) return emitMessage("最多记录 8 个自定义通道")
+        val updated = if (key in nodes) nodes - key else nodes + key
+        prefs.edit().putStringSet(TRACE_NODES, updated).apply()
+        _traceNodes.value = updated
+    }
+
+    fun loadReplay(id: Long? = null) {
+        replayLoad?.cancel()
+        replayLoad = viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val files = traceFiles(getApplication())
+                    val ids = files.sessions()
+                    ids to (id?.takeIf { it in ids } ?: ids.firstOrNull())?.let(files::read)
+                }
+            }
+            if (!isActive) return@launch
+            result.onSuccess { (ids, data) ->
+                _sessions.value = ids
+                _replay.value = data
+            }.onFailure { emitMessage("读取会话失败 · ${it.message}") }
         }
     }
 

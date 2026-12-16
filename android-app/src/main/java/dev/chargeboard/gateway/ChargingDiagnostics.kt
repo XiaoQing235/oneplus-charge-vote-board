@@ -148,6 +148,8 @@ data class LinkState(val events: List<LinkEvent> = emptyList(), val error: Strin
 class LinkMonitor {
     private var lastOnline: Boolean? = null
     private var nextPoll = 0L
+    private var lastOffline: Long? = null
+    fun connectedAt(uptime: Long) { lastOffline = uptime }
     private var startUptime = 0L
     private var lastLogMs = -1L
     private var lastProtocol: String? = null
@@ -161,6 +163,7 @@ class LinkMonitor {
     @Synchronized
     internal fun observe(snap: TelemetrySnapshot, uptime: Long, read: () -> String): LinkState {
         val now = snap.timestampMs
+        if (!snap.usbOnline) lastOffline = uptime
         if (lastOnline != snap.usbOnline) {
             if (!snap.usbOnline) {
                 lastOnline = false
@@ -168,9 +171,10 @@ class LinkMonitor {
                 state = LinkState()
                 return state
             }
-            state = LinkState(listOf(LinkEvent(now, if (lastOnline == false) "检测到插线" else "开始观察 · 已在线")))
+            startUptime = lastOffline?.coerceIn((uptime - 5000L).coerceAtLeast(0L), uptime) ?: uptime
+            state = LinkState(listOf(LinkEvent(now - (uptime - startUptime),
+                if (lastOffline != null) "检测到插线" else "开始观察 · 已在线")))
             lastOnline = true
-            startUptime = uptime
             nextPoll = 0
             lastLogMs = -1
         }

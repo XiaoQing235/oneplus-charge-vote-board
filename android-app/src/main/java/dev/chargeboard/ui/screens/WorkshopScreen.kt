@@ -842,6 +842,14 @@ private fun HardwareBrowserSegment(
                 }
                 OutlinedButton(onClick = { vm.readSingleNode(entry.key) { inspectedValue = it } }) { Text("重新读取") }
 
+                if (dev.chargeboard.history.isTraceNode(entry.key)) {
+                    val nodes by vm.traceNodes.collectAsState()
+                    val numeric = inspectedValue?.trim()?.toDoubleOrNull()?.isFinite() == true
+                    OutlinedButton(onClick = { vm.toggleTraceNode(entry.key) }, enabled = numeric || entry.key in nodes) {
+                        Text(when { entry.key in nodes -> "移出会话曲线"; numeric -> "加入会话曲线"; else -> "仅数值节点可加入曲线" })
+                    }
+                }
+
                 if (entry.write) {
                     HorizontalDivider()
                     OutlinedTextField(
