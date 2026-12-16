@@ -5,8 +5,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -178,12 +176,7 @@ fun ChargeBoardTheme(
     COUITheme(controller) {
         // Share COUI surfaces and text contrast with the chart and telemetry renderers.
         val colors = COUITheme.colorScheme
-        val palette = when {
-            monet && darkTheme -> dynamicDarkColorScheme(context)
-            monet -> dynamicLightColorScheme(context)
-            darkTheme -> darkColorScheme()
-            else -> lightColorScheme()
-        }
+        val palette = if (darkTheme) darkColorScheme() else lightColorScheme()
         val scheme = palette.copy(
             primary = colors.primary, onPrimary = colors.onPrimary,
             primaryContainer = colors.containerThemeHalftone, onPrimaryContainer = colors.labelPrimary,

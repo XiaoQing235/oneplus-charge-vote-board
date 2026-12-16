@@ -5,4 +5,7 @@
     <string name="widget_description">电池净功率、电量、温度、协议和预计充满时间</string>
     <string name="widget_refresh">刷新电池数据</string>
     <string name="tile_name">充电模式</string>
+    <string name="widget_power_empty">— W</string>
+    <string name="widget_soc_empty">—%</string>
+    <string name="widget_temp_empty">— ℃</string>
 </resources>

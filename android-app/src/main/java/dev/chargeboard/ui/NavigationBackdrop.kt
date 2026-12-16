@@ -1,6 +1,7 @@
 package dev.chargeboard.ui
 
-import androidx.annotation.RequiresApi
+import android.os.Build
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -12,9 +13,9 @@ import io.github.suqi8.coui.kmp.effect.MaterialBackdropProvider
 
 internal class NavigationBackdrop(val capture: Modifier, val provider: MaterialBackdropProvider)
 
-@RequiresApi(33)
 @Composable
-internal fun rememberNavigationBackdrop(): NavigationBackdrop {
+internal fun rememberNavigationBackdrop(): NavigationBackdrop? {
+    if (Build.VERSION.SDK_INT < 33 || !LocalView.current.isHardwareAccelerated) return null
     val layer = rememberLayerBackdrop()
     return remember(layer) {
         NavigationBackdrop(Modifier.layerBackdrop(layer)) { spec, shape ->

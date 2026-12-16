@@ -9,7 +9,7 @@
         <ImageView android:layout_width="18dp" android:layout_height="18dp"
             android:src="@drawable/ic_stat_charge" android:contentDescription="@null" />
         <TextView android:id="@+id/widget_protocol" android:layout_width="0dp"
-            android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="4dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="4dp"
             android:ellipsize="end" android:maxLines="1" android:textColor="#E1F5EE"
             android:textSize="13sp" android:text="@string/widget_name" />
         <TextView android:id="@+id/widget_time" android:layout_width="wrap_content"
@@ -19,17 +19,17 @@
             android:background="@android:color/transparent" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal" android:paddingEnd="10dp">
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="0dp" android:paddingEnd="10dp">
         <TextView android:id="@+id/widget_power" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:maxLines="1" android:fontFamily="sans-serif-medium"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="30sp"
-            android:text="— W" android:textColor="#88FFD0" android:textSize="30sp" />
+            android:text="@string/widget_power_empty" android:textColor="#88FFD0" android:textSize="30sp" />
         <TextView android:id="@+id/widget_level" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="—%" android:textColor="#FFFFFF" android:textSize="21sp" />
+            android:layout_height="wrap_content" android:text="@string/widget_soc_empty" android:textColor="#FFFFFF" android:textSize="21sp" />
     </LinearLayout>
     <TextView android:id="@+id/widget_detail" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:paddingTop="4dp" android:paddingBottom="10dp"
-        android:paddingEnd="8dp" android:maxLines="1" android:autoSizeTextType="uniform"
+        android:paddingStart="0dp" android:paddingEnd="8dp" android:maxLines="1" android:autoSizeTextType="uniform"
         android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp"
-        android:text="— ℃" android:textColor="#E1F5EE" android:textSize="13sp" />
+        android:text="@string/widget_temp_empty" android:textColor="#E1F5EE" android:textSize="13sp" />
 </LinearLayout>

@@ -1,6 +1,5 @@
 package dev.chargeboard.ui
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -13,7 +12,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import dev.chargeboard.BoardViewModel
 import dev.chargeboard.ui.BoardPage.*
@@ -61,8 +59,7 @@ internal fun BoardShell(
     BackHandler(!root || tab != Overview) { back() }
     LaunchedEffect(vm) { vm.snackbar.collectLatest { snackbar.showSnackbar(it) } }
 
-    val backdrop = if (Build.VERSION.SDK_INT >= 33 && LocalView.current.isHardwareAccelerated)
-        rememberNavigationBackdrop() else null
+    val backdrop = rememberNavigationBackdrop()
     val behavior = key(tab) { COUIScrollBehavior() }
     val background = COUITheme.colorScheme.backgroundWithCard
     Scaffold(
