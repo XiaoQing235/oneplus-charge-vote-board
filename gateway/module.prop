@@ -1,6 +1,6 @@
 id=plr_screen_charge
 name=OnePlus Charge Vote Board Boot Helper
-version=1.1.0
-versionCode=11
+version=1.4.0
+versionCode=14
 author=ChargeBoard
 description=充电投票板开机组件，负责驱动切换、配置挂载与异常隔离

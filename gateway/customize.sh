@@ -1,4 +1,7 @@
 [ "$KSU" = true ] || abort '需要 KernelSU 环境'
+model=$(getprop ro.product.model)
+build=$(getprop ro.build.display.id)
+[ "$model" = PLR110 ] && [ "$build" = 'PLR110_16.0.5.705(CN01)' ] || abort '此固件尚未适配开机组件，请使用 APK 只读模式'
 set_perm "$MODPATH/preinit/bin/plr705-led" 0 0 0755
 set_perm "$MODPATH/bin/gateway" 0 0 0755
 for script in boot.sh boot-completed.sh apply-slot.sh policy-mount.sh test-thermal.sh test-driver.sh post-fs-data.sh uninstall.sh; do
@@ -9,12 +12,10 @@ base=/data/adb/plr_charge
 mkdir -p "$base/boot" "$base/profiles" || abort '创建持久目录失败'
 chmod 0700 "$base" "$base/boot" "$base/profiles" || abort '设置持久目录权限失败'
 
-model=$(getprop ro.product.model)
-build=$(getprop ro.build.display.id)
 driver=/vendor_dlkm/lib/modules/oplus_chg_v2.ko
 stock=c628a9a42ee82c13678daa96c551eab2d1ea685d18c270aa4bf8701fd4f16f82
 
-if [ "$model" = PLR110 ] && [ "$build" = 'PLR110_16.0.5.705(CN01)' ] && [ "${KSU_LATE_LOAD:-0}" != 1 ] && /data/adb/ksud module preinit status >/dev/null 2>&1; then
+if [ "${KSU_LATE_LOAD:-0}" != 1 ] && /data/adb/ksud module preinit status >/dev/null 2>&1; then
  digest=$(sha256sum "$driver" 2>/dev/null || true)
  case ${digest%% *} in
   "$stock"|6dfb13b8852c22fae417f1545f91325d07b28f715c1660910d18b578cd16e581)
@@ -35,7 +36,7 @@ if [ "$model" = PLR110 ] && [ "$build" = 'PLR110_16.0.5.705(CN01)' ] && [ "${KSU
    ;;
  esac
 else
- ui_print "当前系统 ($model / $build) 非 .705 基线或未开启 preinit，已启用通用硬件网关。"
+ ui_print "未开启 preinit，跳过驱动镜像同步。"
 fi
 
 shash=$(sha256sum "$MODPATH/stock.xml")

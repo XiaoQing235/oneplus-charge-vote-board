@@ -213,13 +213,9 @@ func activate(test, custom bool) error {
 			return errors.New("charging driver already present or its state is unreadable")
 		}
 	}
-	// Built-in .705 LED overlay strictly requires the exact stock .705 driver digest.
-	// Custom EROFS images dynamically match against the active device's stock vermagic.
-	expectedOrig := original
-	if custom {
-		expectedOrig = ""
-	}
-	orig, err := readVerified(driver, expectedOrig)
+	// Android properties are not reliably available in preinit. Require the
+	// stock module digest for custom overlays too, even if vermagic still matches.
+	orig, err := readVerified(driver, original)
 	if err != nil {
 		return err
 	}

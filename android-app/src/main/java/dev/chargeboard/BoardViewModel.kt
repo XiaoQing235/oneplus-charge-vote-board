@@ -102,7 +102,8 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
                         _bootMessage.value = "下次启动已选择原厂驱动"
                         BootHelper.remove()
                     } else {
-                        check(before.installed <= BootHelper.VERSION) { "不支持降级开机组件" }
+                        check(_capabilities.value.matched) { "未验证机型或固件，不能安装开机组件" }
+                    check(before.installed <= BootHelper.VERSION) { "不支持降级开机组件" }
                         BootHelper.install(getApplication<Application>())
                     }
                     val after = BootHelper.inspect()

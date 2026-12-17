@@ -33,7 +33,7 @@ val SlotStatus.loadedDriver: String get() = when (driverId) {
 }
 
 object BootHelper {
-    const val VERSION = 11
+    const val VERSION = 14
     private const val ID = "plr_screen_charge"
     private const val KSU = "/data/adb/ksud"
     private const val MODULE = "/data/adb/modules/$ID"

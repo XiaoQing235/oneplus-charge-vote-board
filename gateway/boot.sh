@@ -1,6 +1,9 @@
 #!/system/bin/sh
 set -eu
 dir=${0%/*}
+# Do not replay settings from the previous firmware after an OTA.
+[ "$(getprop ro.product.model)" = PLR110 ] || exit 0
+[ "$(getprop ro.build.display.id)" = 'PLR110_16.0.5.705(CN01)' ] || exit 0
 base=/data/adb/plr_charge
 umask 077
 mkdir -p "$base/boot" "$base/profiles"
