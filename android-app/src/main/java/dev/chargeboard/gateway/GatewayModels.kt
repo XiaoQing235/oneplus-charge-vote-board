@@ -23,6 +23,7 @@ data class Capabilities(
     val gatewayVersion: String = "",
     val protocolVersion: Int = 0,
     val matched: Boolean = false,
+    val interfaces: Map<String, Boolean> = emptyMap(),
     val model: String = "",
     val firmware: String = "",
     val kernel: String = "",

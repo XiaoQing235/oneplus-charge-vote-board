@@ -1,6 +1,8 @@
 package dev.chargeboard
 
 import android.app.Application
+import dev.chargeboard.gateway.observation
+import dev.chargeboard.system.BatteryReading
 import dev.chargeboard.system.ChargeWidget
 import dev.chargeboard.system.WIDGET_LIVE
 import dev.chargeboard.system.ChargeTile
@@ -274,10 +276,17 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
                 _capabilities.value = cap
                 _connected.value = true
                 _statusLine.value = "${cap.model.ifBlank { "Device" }} · v${cap.gatewayVersion} (P${cap.protocolVersion})"
-                syncPinsFromGateway()
+                if (cap.matched) {
+                    syncPinsFromGateway()
+                } else {
+                    if (_automationEnabled.value) setAutomationEnabled(false)
+                    setDirectMode(false)
+                    _statusLine.value = "${cap.model} · 只读观察"
+                }
                 sampleNow(forceFull = true)
             }.onFailure { err ->
                 _connected.value = false
+                _capabilities.value = Capabilities()
                 _statusLine.value = err.message ?: "网关不可用，请检查 KernelSU 授权"
             }
         }
@@ -319,7 +328,13 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     private fun sampleInternal(forceFull: Boolean) {
         val result = runCatching {
             val cap = _capabilities.value
-            val next = if (forceFull || _snapshot.value.timestampMs == 0L || cap.protocolVersion < 4) {
+            if (cap.gatewayVersion.isBlank()) return
+            val next = if (!cap.matched) {
+                val battery = checkNotNull(BatteryReading.read(getApplication())) { "没有系统电池读数" }
+                val raw = runCatching { gateway.call("votables", jsonObj("detail" to true)) as JSONObject }.getOrNull()
+                val groups = raw?.keys()?.asSequence()?.associateWith { HardwareRepo.parseVotable(it, raw.child(it)) }.orEmpty()
+                battery.observation(System.currentTimeMillis()).copy(groups = groups)
+            } else if (forceFull || _snapshot.value.timestampMs == 0L || cap.protocolVersion < 4) {
                 val raw = gateway.call("snapshot") as JSONObject
                 val parsed = HardwareRepo.parseSnapshot(raw)
                 // Also pull all votables on protocol v4 so Dashboard & Workshop have the complete set.
@@ -341,7 +356,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
             _snapshot.value = snap
             ChargeTile.samples.value = snap
             ChargeWidget.update(getApplication(), snap)
-            _link.value = monitor.poll(gateway, snap)
+            _link.value = if (_capabilities.value.matched) monitor.poll(gateway, snap) else LinkState()
             val sample = PowerSample(snap.timestampMs, snap.netWatts, snap.usbWatts, snap.shellTempC, snap.capacity)
             val list = (_history.value + sample).takeLast(180)
             _history.value = list
@@ -387,6 +402,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     fun getRecordedJson(): String = recordedFrames.toString(2)
 
     fun sendBatch(title: String, ops: List<JSONObject>, dangerous: Boolean = false, forceWrite: Boolean = true) {
+        if (!_capabilities.value.matched) return emitMessage("设备尚未验证，暂不下发控制")
         val warnings = ops.mapNotNull { op ->
             if (op.optString("op") != "force") return@mapNotNull null
             val g = op.optString("group")
@@ -884,6 +900,7 @@ class BoardViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setAutomationEnabled(enabled: Boolean) {
+        if (enabled && !_capabilities.value.matched) return emitMessage("此固件仅支持模拟运行")
         prefs.edit().putBoolean("automation", enabled).apply()
         _automationEnabled.value = enabled
         syncMonitoring()

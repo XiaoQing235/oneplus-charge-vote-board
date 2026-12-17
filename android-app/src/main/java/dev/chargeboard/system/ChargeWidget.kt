@@ -28,6 +28,8 @@ internal data class BatteryReading(
     val chargeUah: Int?,
     val watts: Double?,
     val remainingMs: Long?,
+    val millivolts: Int? = null,
+    val microamps: Int? = null,
 ) {
     companion object {
         fun read(context: Context, intent: Intent? = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))): BatteryReading? {
@@ -44,6 +46,7 @@ internal data class BatteryReading(
             return BatteryReading(
                 plugged = (extra(BatteryManager.EXTRA_PLUGGED) ?: 0) != 0,
                 charging = charging, full = status == BatteryManager.BATTERY_STATUS_FULL,
+                millivolts = voltage, microamps = current,
                 level = level, temperature = extra(BatteryManager.EXTRA_TEMPERATURE),
                 chargeUah = property(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)?.takeIf { it > 0 },
                 watts = if (voltage != null && current != null) voltage.toDouble() * current / 1e9 else null,

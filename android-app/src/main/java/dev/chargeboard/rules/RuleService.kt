@@ -36,6 +36,8 @@ import dev.chargeboard.system.CompletionNotice
 import dev.chargeboard.system.ChargeTile
 import dev.chargeboard.gateway.GatewayClient
 import dev.chargeboard.gateway.HardwareRepo
+import dev.chargeboard.gateway.observation
+import dev.chargeboard.system.BatteryReading
 import dev.chargeboard.gateway.TelemetrySnapshot
 import dev.chargeboard.gateway.jsonObj
 import org.json.JSONArray
@@ -54,6 +56,7 @@ class RuleService : Service() {
 
     private var completion: CompletionNotice? = null
     private val recorder by lazy { TraceRecorder(this) }
+    private var verified: Boolean? = null
     private var nextFull = 0L
     private var pending = false
     private var busy = false
@@ -160,21 +163,34 @@ class RuleService : Service() {
             busy = true
             worker.execute {
                 val res = runCatching {
-                    val leases = loadLeases()
-                    val autoEnabled = prefs.getBoolean("automation", false)
+                    val requested = prefs.getBoolean("automation", false)
                     val recording = prefs.getBoolean(TRACE_ENABLED, false)
+                    if (verified == null && (requested || recording || widgetLive)) {
+                        verified = HardwareRepo.parseCapabilities(gateway.call("capabilities") as JSONObject).matched
+                    }
+                    val trusted = verified == true
+                    if (requested && !trusted) {
+                        prefs.edit().putBoolean("automation", false).putString("active_rule_ids", "").apply()
+                        logRule("固件未验证，自动化守护已停止")
+                    }
+                    val leases = if (trusted) loadLeases() else emptyMap()
+                    val autoEnabled = requested && trusted
                     if (!plugged) {
                         nextFull = 0
                         inputs.clear()
                         runCatching { recorder.end(true) }.onFailure(TraceRecorder::reportError)
                     }
                     val needsGateway = plugged && (autoEnabled || recording || widgetLive || leases.isNotEmpty())
-                    if (needsGateway && (plugEdge || SystemClock.elapsedRealtime() >= nextFull ||
+                    if (trusted && needsGateway && (plugEdge || SystemClock.elapsedRealtime() >= nextFull ||
                             (autoEnabled && lastConfig != prefs.getString("rules_v2", null)))) {
                         lastSnapshot = HardwareRepo.parseSnapshot(gateway.call("snapshot") as JSONObject)
                         nextFull = SystemClock.elapsedRealtime() + 30_000
                     }
-                    val snap = if (needsGateway) HardwareRepo.readFastTelemetry(gateway, lastSnapshot) else TelemetrySnapshot()
+                    val snap = when {
+                        !needsGateway -> TelemetrySnapshot()
+                        trusted -> HardwareRepo.readFastTelemetry(gateway, lastSnapshot)
+                        else -> checkNotNull(BatteryReading.read(this@RuleService, battIntent)).observation(System.currentTimeMillis())
+                    }
                     lastSnapshot = snap
                     if (needsGateway) ChargeTile.samples.value = snap
                     ChargeWidget.update(this@RuleService, if (needsGateway || !plugged) snap else null)
@@ -213,7 +229,7 @@ class RuleService : Service() {
                         prefs.edit().putString("active_rule_ids", eval.activeRuleIds.joinToString(",")).apply()
                     }
                     if (plugged && (recording || ruleRecord))
-                        runCatching { recorder.record(gateway, snap, screenOn) }.onFailure(TraceRecorder::reportError)
+                        runCatching { recorder.record(gateway, snap, screenOn, trusted) }.onFailure(TraceRecorder::reportError)
                     else if (plugged)
                         runCatching { recorder.end(false) }.onFailure(TraceRecorder::reportError)
                     snap to activeCount
@@ -317,6 +333,7 @@ class RuleService : Service() {
     private fun releaseAllLeasesSync() {
         val future = worker.submit {
             runCatching {
+                if (verified == false) return@runCatching
                 val leases = loadLeases()
                 val eval = RuleEngine.evaluate(
                     rules = emptyList(),

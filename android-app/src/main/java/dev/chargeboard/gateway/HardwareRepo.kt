@@ -219,7 +219,10 @@ object HardwareRepo {
         return Capabilities(
             gatewayVersion = obj.optString("gatewayVersion"),
             protocolVersion = obj.optInt("protocolVersion"),
-            matched = obj.optBoolean("matched"),
+            matched = obj.optBoolean("matched") && !obj.optBoolean("readOnly"),
+            interfaces = obj.child("interfaces").let { data ->
+                interfaceLabels.keys.filter(data::has).associateWith { data.optBoolean(it) }
+            },
             model = obj.optString("model"),
             firmware = obj.optString("firmware"),
             kernel = obj.optString("kernel"),
