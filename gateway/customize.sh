@@ -32,7 +32,7 @@ if [ "${KSU_LATE_LOAD:-0}" != 1 ] && /data/adb/ksud module preinit status >/dev/
    ui_print '已同步 .705 有线与 PPS 亮屏投票补丁。'
    ;;
   *)
-   ui_print '当前驱动与 .705 原厂哈希不同，跳过内置 LED 镜像同步（通用网关及自定义驱动仍可用）。'
+   ui_print '当前驱动与 .705 基线哈希不同，跳过内置镜像同步。开机挂载还需匹配原厂驱动摘要。'
    ;;
  esac
 else

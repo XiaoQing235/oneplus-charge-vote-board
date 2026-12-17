@@ -1,6 +1,6 @@
 # Charge Vote Board 硬件网关协议 v4
 
-内置网关版本 `1.2.0`，协议版本 `4`。
+内置网关版本 `1.4.0`，协议版本 `4`。
 
 ## 传输模式
 
@@ -17,7 +17,8 @@
 
 ## 权限与安全边界
 
-- **不再锁死单一固件号**：通用读写、投票器、Settings、Prop、Dumpsys、日志、Profile 与通用资源槽位在任何已授权 root 的设备及 OTA 版本上均可使用；`capabilities.matched` 仅标识是否匹配内置 `.705` LED 驱动基线。
+- `capabilities.matched` 仅在机型与固件同时命中 PLR110 的 .705 基线时为真。ColorOS 和 OxygenOS 的系统标签只用于报告。未匹配时 `readOnly=true`，`commands` 返回观察命令集，`groups` 的控制标志全部为假。`interfaces` 显示固定探测点是否返回非空内容，不保证单位、格式或写入能力。
+- `serve` 在获取写锁前重新核验设备身份。不匹配时拒绝整个批次、强控、恢复、日志清理、配置、驱动和其他写入，以及允许任意参数的 dumpsys 和基线专用厂商历史解析，返回 `unverified`。仅允许 `stage_driver` 选择 `stock` 作为退出路径。客户端不能用 `forceWrite` 绕过身份检查。
 - **开放的内核路径域**：允许访问规范路径下的 `/sys`（支持保持在 `/sys` 内的合法设备符号链接）、`/proc` 与完整只读 `/sys/firmware/devicetree/base`；显式禁止高危内核内存与核心转储路径（如 `/proc/kcore`、`/proc/*/mem`、`/proc/sysrq-trigger`、设备树写入及越域符号链接）。
 - **无关键词白名单限制**：`settings`（`system` / `global` / `secure`）与 `getprop` / `setprop` 支持任意合法键名；`list_dir` 传入 `settings:*` 或 `props` 时支持可选 `filter` 子串过滤。
 
