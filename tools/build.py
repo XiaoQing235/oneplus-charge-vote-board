@@ -32,6 +32,8 @@ def pack(path, files, executable=()):
 def gateway():
     files={p.relative_to(ROOT/"gateway").as_posix():p.read_bytes() for p in (ROOT/"gateway").rglob("*")
            if p.is_file() and p.relative_to(ROOT/"gateway").parts[0] not in ("webroot", "bin")}
+    for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "licenses/Go-BSD.txt"):
+        files[name]=(ROOT/name).read_bytes()
     files["stock.xml"]=(ROOT/"reference/thermal-stock.xml").read_bytes()
     assert hashlib.sha256(files["stock.xml"].replace(b"\n",b"\r\n")).hexdigest()=="ad3ae0caa06c28267d3c3f711dd7835300616d92050de98cc3e364efe995d0dd"
     assert all(b"\r" not in data for name,data in files.items() if name.endswith((".sh",".prop",".xml",".conf")))

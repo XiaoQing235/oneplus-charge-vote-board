@@ -78,7 +78,18 @@ def prepareAssets = tasks.register('prepareBoardAssets') {
 }
 android.sourceSets.main.assets.srcDir(boardAssets.get().asFile)
 def chargeNative = layout.buildDirectory.dir('generated/chargeNative')
+def notices = ['../LICENSE', '../NOTICE', '../THIRD_PARTY_NOTICES.md', '../licenses/Go-BSD.txt']
+prepareAssets.configure {
+    inputs.files(notices)
+    doLast {
+        copy {
+            from('..') { include notices.collect { it.substring(3) } }
+            into boardAssets.get().dir('legal')
+        }
+    }
+}
 def prepareNative = tasks.register('prepareChargeNative', Exec) {
+    inputs.files(notices)
     inputs.files(fileTree('../native'), fileTree('../gateway'), '../tools/build.py', '../reference/thermal-stock.xml')
     outputs.dir(chargeNative)
     workingDir '..'
