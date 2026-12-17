@@ -76,6 +76,13 @@ func (d device) capabilities() object {
 		}
 	}
 	m, f, matched := d.identity()
+	available := commands
+	if !matched {
+		available = observations
+		for _, g := range groups {
+			gs[g] = object{"force": false, "release": false, "vote": false}
+		}
+	}
 	kernel := d.read("/proc/version")
 	return object{
 		"gatewayVersion":      gatewayVersion,
@@ -89,7 +96,9 @@ func (d device) capabilities() object {
 		"openRoots":           openRoots,
 		"overlayRoots":        overlayRoots,
 		"groups":              gs,
-		"commands":            commands,
+		"commands":            available,
+		"interfaces":          d.interfaces(),
+		"readOnly":            !matched,
 		"persistentServe":     true,
 		"slots": object{
 			"thermal.xml": "next_boot",

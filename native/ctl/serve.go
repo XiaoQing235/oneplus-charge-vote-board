@@ -57,6 +57,13 @@ func (d device) handleServeLine(line []byte) object {
 		}
 		return object{"id": env.ID, "ok": false, "code": code, "error": err.Error()}
 	}
+	// Guard the external boundary, including forced batches, before acquiring the
+	// journal lock. Returning to stock must remain possible after an OTA.
+	if !observationCommand(env.Cmd) && !(env.Cmd == "stage_driver" && q.Value == "stock") {
+		if _, _, matched := d.identity(); !matched {
+			return object{"id": env.ID, "ok": false, "code": "unverified", "error": "当前机型或固件未验证，仅支持只读观察"}
+		}
+	}
 	var val any
 	if member(writes, env.Cmd) {
 		val, err = d.withWriteLock(func() (any, error) {

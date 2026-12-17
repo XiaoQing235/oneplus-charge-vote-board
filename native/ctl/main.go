@@ -17,7 +17,7 @@ import (
 
 type object = map[string]any
 
-const gatewayVersion = "1.2.0"
+const gatewayVersion = "1.4.0"
 const votesDir = "/proc/oplus-votable"
 const class = "/sys/class/oplus_chg/"
 const supply = "/sys/class/power_supply/"
@@ -144,8 +144,14 @@ func (d device) votables(subset []string, detail bool) (any, error) {
 }
 
 func (d device) identity() (model, build string, matched bool) {
-	model, _ = d.run("getprop", "ro.product.model")
-	build, _ = d.run("getprop", "ro.build.display.id")
+	model, modelErr := d.run("getprop", "ro.product.model")
+	build, buildErr := d.run("getprop", "ro.build.display.id")
+	if modelErr != nil {
+		model = ""
+	}
+	if buildErr != nil {
+		build = ""
+	}
 	return model, build, model == "PLR110" && build == fw
 }
 
