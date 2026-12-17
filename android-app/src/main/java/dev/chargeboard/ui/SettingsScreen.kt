@@ -27,7 +27,8 @@ import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 @Composable
-internal fun SettingsScreen(vm: BoardViewModel, onRequestNotif: () -> Unit) {
+internal fun SettingsScreen(vm: BoardViewModel, onRequestNotif: () -> Unit, compatibility: () -> Unit) {
+    val cap by vm.capabilities.collectAsState()
     val mode by vm.themeMode.collectAsState()
     val dynamic by vm.dynamicColor.collectAsState()
     val interval by vm.refreshSec.collectAsState()
@@ -38,6 +39,15 @@ internal fun SettingsScreen(vm: BoardViewModel, onRequestNotif: () -> Unit) {
     val tileLabel = stringResource(R.string.tile_name)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 6.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+                ArrowPreference("设备兼容性", summary = when {
+                    cap.gatewayVersion.isBlank() -> "网关未连接 · 检查授权"
+                    cap.matched -> "已匹配固件 · 查看接口与导出报告"
+                    else -> "只读观察 · 查看接口与导出报告"
+                }, onClick = compatibility)
+            }
+        }
         item {
             Card(Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 Text("外观", style = MaterialTheme.typography.titleMedium)
@@ -55,7 +65,7 @@ internal fun SettingsScreen(vm: BoardViewModel, onRequestNotif: () -> Unit) {
                 SegmentButton(listOf("1 秒", "2 秒", "3 秒", "5 秒", "暂停"),
                     intervals.indexOf(interval).coerceAtLeast(0), { vm.setRefreshSec(intervals[it]) },
                     Modifier.fillMaxWidth().padding(top = 12.dp))
-                SwitchPreference(direct, vm::setDirectMode, "直控",
+                SwitchPreference(direct, vm::setDirectMode, "直控", enabled = cap.matched,
                     summary = "普通写入立即执行。强控及高风险操作仍需确认。", insideMargin = PaddingValues(top = 16.dp))
             }
         }

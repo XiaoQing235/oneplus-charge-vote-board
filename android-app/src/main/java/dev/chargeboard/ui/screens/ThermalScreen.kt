@@ -86,6 +86,7 @@ fun ThermalScreen(
     val presets by vm.thermalPresets.collectAsState()
     val resources by vm.resources.collectAsState()
     val semantic = LocalSemanticColors.current
+    val cap by vm.capabilities.collectAsState()
     val boot by vm.boot.collectAsState()
     val busy by vm.bootBusy.collectAsState()
     val message by vm.bootMessage.collectAsState()
@@ -144,7 +145,7 @@ fun ThermalScreen(
                         style = MaterialTheme.typography.bodySmall)
                     if (state.ksu && state.staged == 0 && !state.removing) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (state.installed < BootHelper.VERSION) {
+                            if (cap.matched && state.installed < BootHelper.VERSION) {
                                 BoardButton(enabled = !busy, onClick = { vm.manageBoot(false) }) {
                                     Text(if (state.installed == 0) "安装开机组件" else "更新开机组件")
                                 }
@@ -154,6 +155,10 @@ fun ThermalScreen(
                             }
                         }
                     }
+                }
+                if (!cap.matched) {
+                    Text("当前固件未验证，仅可卸载已有组件。卸载后请重启。")
+                    return@TonalCard
                 }
                 if (sl.hasQuarantine) {
                     Surface(

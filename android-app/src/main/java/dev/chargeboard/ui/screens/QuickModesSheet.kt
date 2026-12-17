@@ -15,6 +15,7 @@ import dev.chargeboard.ui.components.BoardSheet
 
 @Composable
 fun QuickModesSheet(vm: BoardViewModel, openedAt: Long, close: () -> Unit) {
+    val cap by vm.capabilities.collectAsState()
     val snap by vm.snapshot.collectAsState()
     val status by vm.statusLine.collectAsState()
     val modes = remember(snap, openedAt) {
@@ -24,7 +25,9 @@ fun QuickModesSheet(vm: BoardViewModel, openedAt: Long, close: () -> Unit) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("充电模式", style = MaterialTheme.typography.titleLarge)
-            if (modes.isEmpty()) {
+            if (cap.gatewayVersion.isNotBlank() && !cap.matched) {
+                Text("此固件仅支持只读观察，请在设置中查看设备兼容性。")
+            } else if (modes.isEmpty()) {
                 Text(if (snap.timestampMs < openedAt) "等待读取设备配置 · $status" else "未读到可切换的配置，请先在控制页设置。")
                 BoardButton(tone = ActionTone.Quiet, onClick = { vm.sampleNow(forceFull = true) }) { Text("重新读取") }
             } else {

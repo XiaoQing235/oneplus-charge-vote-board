@@ -93,12 +93,15 @@ internal fun SectionScreen(vm: BoardViewModel, page: BoardPage, open: (BoardPage
     val recording by vm.tracing.collectAsState()
     val sessions by vm.sessions.collectAsState()
     val direct by vm.directMode.collectAsState()
+    val cap by vm.capabilities.collectAsState()
+    val observing = cap.gatewayVersion.isNotBlank() && !cap.matched
     LazyColumn(Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottom),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (page) {
             Controls -> {
-                item {
+                if (observing) item { PageGroup("未验证固件 · 只读观察", listOf(Compatibility), open) }
+                else item {
                     val limit = HardwareRepo.parseChgUpLimit(snap.chgUpLimit)
                     val slow = HardwareRepo.parseSlowChg(snap.slowChgEn)
                     SectionSummary(if (direct) "直控已开启" else "写入前确认",

@@ -46,6 +46,8 @@ internal fun BoardShell(
     val snackbar = remember { SnackbarHostState() }
     val pending by vm.pendingConfirm.collectAsState()
     val direct by vm.directMode.collectAsState()
+    val cap by vm.capabilities.collectAsState()
+    val observing = cap.gatewayVersion.isNotBlank() && !cap.matched
     val connected by vm.connected.collectAsState()
     val refresh by vm.refreshSec.collectAsState()
     fun open(next: BoardPage) { page = next }
@@ -69,6 +71,7 @@ internal fun BoardShell(
                 TopAppBar(
                     title = tab.title, largeTitle = tab.title,
                     subtitle = when {
+                        observing -> "只读观察 · 设备兼容性见设置"
                         tab == Controls && direct -> "直控已开启"
                         tab != Overview -> ""
                         !connected -> "网关未连接"
@@ -131,7 +134,9 @@ internal fun BoardShell(
                 val bottom = if (destination in BoardPage.tabs) insets.calculateBottomPadding() + 16.dp else 20.dp
                 CompositionLocalProvider(LocalPageBottom provides bottom) {
                     holder.SaveableStateProvider(destination.name) {
-                        when (destination) {
+                        if (observing && destination.needsVerifiedFirmware) {
+                            CompatibilityScreen(vm, onExport, destination.title)
+                        } else when (destination) {
                             Overview, Path, Votes, Capture -> DashboardScreen(vm, onExport, onRequestNotif, destination, ::open)
                             Controls, Tools, Archive -> SectionScreen(vm, destination, ::open)
                             Limit, Slow, Supply, Protocol, Force, Restore -> ControlScreen(vm, destination)
@@ -140,7 +145,8 @@ internal fun BoardShell(
                             Pins -> PinsAndMacrosSegment(vm)
                             Nodes, Logs, Groups -> HardwareBrowserSegment(vm, destination, onExport)
                             Replay, Vendor, Battery, Trends, Curves -> HealthScreen(vm, destination)
-                            Settings -> SettingsScreen(vm, onRequestNotif)
+                            Settings -> SettingsScreen(vm, onRequestNotif) { open(Compatibility) }
+                            Compatibility -> CompatibilityScreen(vm, onExport)
                             Search -> SearchScreen(query, { query = it }, ::open)
                         }
                     }

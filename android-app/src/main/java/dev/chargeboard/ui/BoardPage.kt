@@ -28,8 +28,14 @@ enum class BoardPage(val title: String, val description: String = "", private va
     Trends("健康趋势", "电量计、系统值与每日变化", "SOC SOH UI FCC 循环 温度 容量"),
     Battery("电池与接口", "健康指标与硬件信息", "电量计 设计容量 电池健康"),
     Curves("充电曲线", "热力矩阵、离线编辑与预演", "UFCS PPS VOOC SuperVOOC 台阶 设备树 对照"),
+    Compatibility("设备兼容性", "查看可读接口和导出适配报告", "ColorOS OxygenOS OTA 机型 固件 只读"),
     Settings("设置", "外观、采样、直控、桌面和通知", "刷新 磁贴 小组件 深色 主题 快捷模式"),
     Search("搜索");
+
+    val needsVerifiedFirmware get() = when (this) {
+        Limit, Slow, Supply, Protocol, Force, Restore, Thermal, Resources, Vendor, Battery, Trends, Pins -> true
+        else -> false
+    }
 
     fun matches(query: String): Boolean {
         val text = "$title $description $terms"

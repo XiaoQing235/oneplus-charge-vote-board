@@ -34,7 +34,10 @@ import io.github.suqi8.coui.kmp.basic.Slider
 @Composable
 fun CurveCard(vm: BoardViewModel) {
     val s by vm.snapshot.collectAsState()
-    val stock by vm.curves.collectAsState()
+    val cap by vm.capabilities.collectAsState()
+    val reference by vm.curves.collectAsState()
+    val observing = cap.gatewayVersion.isNotBlank() && !cap.matched
+    val stock = if (observing) emptyMap() else reference
     val device by vm.deviceCurves.collectAsState()
     val status by vm.scanStatus.collectAsState()
     val tables = remember(stock, device) { stock.values.toList() + device }
@@ -44,16 +47,17 @@ fun CurveCard(vm: BoardViewModel) {
     TonalCard(title = "多协议充电曲线",
         trailing = { BoardButton(tone = ActionTone.Quiet, onClick = vm::scanCurves, enabled = status != "读取中…") { Text("读取本机") } }) {
         if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
-        if (device.isEmpty()) Text("内置 .705 的两套 UFCS 基线，可从本机读取其他协议。", style = MaterialTheme.typography.bodySmall)
+        if (observing) Text("仅展示本机可解析的设备树曲线。分支与单位尚未实机验证，仅供离线查看。", style = MaterialTheme.typography.bodySmall)
+        else if (device.isEmpty()) Text("内置 .705 的两套 UFCS 基线，可从本机读取其他协议。", style = MaterialTheme.typography.bodySmall)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Chip(selected = chosen == null, onClick = { chosen = null }, label = "跟随协议")
+            if (!observing) Chip(selected = chosen == null, onClick = { chosen = null }, label = "跟随协议")
             tables.forEachIndexed { i, t ->
                 val label = if (t.path == null) "${t.adapter}基线" else "${t.label} · 本机 ${i - stock.size + 1}"
                 Chip(selected = chosen == t.id, onClick = { chosen = t.id }, label = label)
             }
         }
         if (branch == null) return@TonalCard
-        if (chosen == null && detected == null) Text("未匹配当前协议，正在浏览默认分支。", style = MaterialTheme.typography.bodySmall)
+        if (!observing && chosen == null && detected == null) Text("未匹配当前协议，正在浏览默认分支。", style = MaterialTheme.typography.bodySmall)
         Text("${branch.label} · ${branch.grid.size} × ${branch.grid.first().size} · 峰值 A",
             style = MaterialTheme.typography.titleMedium)
         branch.path?.let { Text(it, style = MaterialTheme.typography.labelSmall) }

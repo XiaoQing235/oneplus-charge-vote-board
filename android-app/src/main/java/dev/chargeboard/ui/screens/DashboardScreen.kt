@@ -118,6 +118,7 @@ fun DashboardScreen(
     val snap by vm.snapshot.collectAsState()
     val history by vm.history.collectAsState()
     val connected by vm.connected.collectAsState()
+    val cap by vm.capabilities.collectAsState()
     val refresh by vm.refreshSec.collectAsState()
     val pins by vm.pinnedControls.collectAsState()
     val pinValues by vm.pinValues.collectAsState()
@@ -142,6 +143,10 @@ fun DashboardScreen(
                     semantic.onDangerContainer,
                     "重试连接",
                 ) { vm.connectAndRefresh() }
+                !cap.matched -> BannerSpec(
+                    "系统电池数据 · 厂商接口未验证", semantic.warnContainer,
+                    semantic.onWarnContainer, "兼容性",
+                ) { open(BoardPage.Compatibility) }
                 snap.hasFault -> BannerSpec(
                     "驱动故障告警：${HardwareRepo.decodeFaults(snap.notifyCode, false).joinToString("、")}",
                     semantic.dangerContainer,
@@ -340,7 +345,7 @@ fun DashboardScreen(
         }
 
         // 5. Pinned quick controls from Workshop
-        if (page == BoardPage.Overview && pins.isNotEmpty()) {
+        if (page == BoardPage.Overview && cap.matched && pins.isNotEmpty()) {
             item {
                 TonalCard(
                     title = "固定快捷面板",
